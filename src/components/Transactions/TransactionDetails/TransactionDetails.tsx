@@ -7,9 +7,8 @@ import {
 import { useTransactionDetails } from "hooks/useTransactionDetails";
 import { useMemo } from "react";
 import { useAccount } from "wagmi";
-import { isContentAddressed, toHttpUrl } from "utils/ipfs";
-import { isSafeUrl } from "utils/urlValidation";
-import SafeLink from "components/Common/Display/SafeLink";
+import { toStoredIpfsUrl } from "utils/ipfs";
+import UnverifiedLink from "components/Common/Display/UnverifiedLink";
 import { DefaultDivider } from "components/Common/Dividers/DefaultDivider";
 import { BaseSkeleton } from "components/Common/Skeleton/BaseSkeleton";
 import Agreement from "./Agreement/Agreement";
@@ -45,13 +44,8 @@ const StyledA = styled.a`
   }
 `;
 
-const StyledSafeLink = styled(SafeLink)`
+const StyledUnverifiedLink = styled(UnverifiedLink)`
   font-size: 12px;
-  color: ${({ theme }) => theme.colors.secondaryText};
-
-  &:hover {
-    text-decoration: underline;
-  }
 `;
 
 const TimelinePartyContainer = styled.div`
@@ -92,11 +86,7 @@ export default function TransactionDetails({ id, contractAddress }: Props) {
     }
 
     const items = transaction.timeline.map((event) => {
-      const evidenceUrl = event.evidenceURI
-        ? toHttpUrl(event.evidenceURI)
-        : undefined;
-      const isEvidenceUrlSafe =
-        isContentAddressed(event.evidenceURI) && isSafeUrl(evidenceUrl);
+      const evidenceUrl = toStoredIpfsUrl(event.evidenceURI);
 
       return {
         title: event.title,
@@ -111,12 +101,22 @@ export default function TransactionDetails({ id, contractAddress }: Props) {
               View transaction
             </StyledA>
 
-            {evidenceUrl && (
+            {event.evidenceURI?.trim() && (
               <>
                 <StyledSpan>|</StyledSpan>
-                <StyledSafeLink url={evidenceUrl} isSafe={isEvidenceUrlSafe}>
-                  View evidence
-                </StyledSafeLink>
+                {evidenceUrl ? (
+                  <StyledA
+                    href={evidenceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View evidence
+                  </StyledA>
+                ) : (
+                  <StyledUnverifiedLink value={event.evidenceURI}>
+                    View evidence
+                  </StyledUnverifiedLink>
+                )}
               </>
             )}
           </TimelinePartyContainer>
