@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from "vitest";
+import { toGatewayUrl, toStoredIpfsUrl } from "./ipfs";
+
+vi.mock("config/ipfs", () => ({ IPFS_GATEWAY_URL: "https://ipfs.example" }));
+
+const CID = "QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o";
+const GATEWAY = "https://cdn.kleros.link";
+const CIDV0 = CID;
+const CIDV1 = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
+
+describe("toStoredIpfsUrl", () => {
+  it.each([
+    [`/ipfs/${CID}/terms.pdf`, `https://ipfs.example/ipfs/${CID}/terms.pdf`],
+    [`ipfs://${CID}`, `https://ipfs.example/ipfs/${CID}`],
+    [CID, `https://ipfs.example/ipfs/${CID}`],
+    [`fs:/ipfs/${CID}`, `https://ipfs.example/ipfs/${CID}`],
+    [`https://ipfs.io/ipfs/${CID}/a.pdf`, `https://cdn.kleros.link/ipfs/${CID}/a.pdf`],
+  ])("links %s", (input, expected) => {
+    expect(toStoredIpfsUrl(input)).toBe(expected);
+  });
+
+  it.each([
+    "https://other.example/terms.pdf",
+    "http://other.example/terms.pdf",
+    "javascript:alert(1)",
+    "/ipfs/not-a-cid",
+    `/ipfs/${CID}/../../ipns/x`,
+    `/ipfs/${CID}/a..%2F..%2Fx`,
+    "",
+    undefined,
+  ])("does not link %s", (input) => {
+    expect(toStoredIpfsUrl(input)).toBeNull();
+  });
+});
+
+describe("toGatewayUrl", () => {
+  it.each([
+    [`/ipfs/${CIDV0}/logo.png`, `${GATEWAY}/ipfs/${CIDV0}/logo.png`],
+    [`ipfs://${CIDV0}`, `${GATEWAY}/ipfs/${CIDV0}`],
+    [`ipfs/${CIDV1}`, `${GATEWAY}/ipfs/${CIDV1}`],
+    [`https://ipfs.io/ipfs/${CIDV0}/a.png`, `${GATEWAY}/ipfs/${CIDV0}/a.png`],
+    [`ipfs://ipfs/${CIDV0}`, `${GATEWAY}/ipfs/${CIDV0}`],
+    [`ipfs://${CIDV0}?filename=a.png`, `${GATEWAY}/ipfs/${CIDV0}`],
+  ])("maps %s to the gateway", (input, expected) => {
+    expect(toGatewayUrl(input)).toBe(expected);
+  });
+
+  it.each([
+    ".evil.example/x.png",
+    "@evil.example/x.png",
+    "https://evil.example/x.png",
+    "//evil.example/x",
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "/ipfs/short/x",
+    `/ipfs/${CIDV0}/../../x`,
+    `/ipfs/${CIDV0}/../${CIDV0}XX`,
+    `/ipfs/${CIDV0}/../../ipns/${CIDV0}`,
+    `/ipfs/${CIDV0}/a..%2F..%2Fx`,
+    `/ipfs/${CIDV0}@evil.example`,
+    `/ipfs/${CIDV0}?x=1`,
+    "",
+    undefined,
+    "https://evil.example/not-ipfs/x",
+  ])("rejects %s", (input) => {
+    expect(toGatewayUrl(input)).toBeNull();
+  });
+});
