@@ -21,8 +21,13 @@ const CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$/;
 export const toGatewayUrl = (value: unknown): string | null => {
   if (typeof value !== "string" || value.length === 0) return null;
   let path = value.trim();
-  if (path.startsWith("ipfs://")) path = "/ipfs/" + path.slice(7).replace(/[?#].*$/, "");
-  else if (path.startsWith("ipfs/")) path = "/" + path;
+  if (path.startsWith("ipfs://")) {
+    // Cut at the first "?" or "#" with search(), which is linear: a pattern like /[?#].*$/
+    // backtracks quadratically on a long run of "?" followed by a newline.
+    const rest = path.slice(7);
+    const end = rest.search(/[?#]/);
+    path = "/ipfs/" + (end === -1 ? rest : rest.slice(0, end));
+  } else if (path.startsWith("ipfs/")) path = "/" + path;
   else if (/^https:\/\//i.test(path)) {
     try {
       path = new URL(path).pathname;

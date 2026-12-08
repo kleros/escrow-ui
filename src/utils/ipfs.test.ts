@@ -41,8 +41,22 @@ describe("toGatewayUrl", () => {
     [`https://ipfs.io/ipfs/${CIDV0}/a.png`, `${GATEWAY}/ipfs/${CIDV0}/a.png`],
     [`ipfs://ipfs/${CIDV0}`, `${GATEWAY}/ipfs/${CIDV0}`],
     [`ipfs://${CIDV0}?filename=a.png`, `${GATEWAY}/ipfs/${CIDV0}`],
+    [`ipfs://${CIDV0}/a.png#x`, `${GATEWAY}/ipfs/${CIDV0}/a.png`],
   ])("maps %s to the gateway", (input, expected) => {
     expect(toGatewayUrl(input)).toBe(expected);
+  });
+
+  it("strips an ipfs:// query that contains a line break", () => {
+    expect(toGatewayUrl(`ipfs://${CIDV0}/a.png?x\ny`)).toBe(`${GATEWAY}/ipfs/${CIDV0}/a.png`);
+  });
+
+  it("strips a long query from an ipfs:// URI in linear time", () => {
+    const query = "?".repeat(200_000) + "\nx";
+    const start = performance.now();
+    expect(toGatewayUrl(`ipfs://${CIDV0}${query}`)).toBe(`${GATEWAY}/ipfs/${CIDV0}`);
+    expect(toGatewayUrl(`ipfs://${query}`)).toBeNull();
+    //A backtracking pattern takes many seconds here; a linear scan takes a few milliseconds.
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   it("returns null when the browser cannot parse the gateway URL", () => {
