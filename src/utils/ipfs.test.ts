@@ -45,6 +45,26 @@ describe("toGatewayUrl", () => {
     expect(toGatewayUrl(input)).toBe(expected);
   });
 
+  it("returns null when the browser cannot parse the gateway URL", () => {
+    //Firefox's URL constructor throws for URLs over 1 MiB; Node's does not, so simulate that limit.
+    const NativeURL = URL;
+    vi.stubGlobal(
+      "URL",
+      class extends NativeURL {
+        constructor(url: string | URL, base?: string | URL) {
+          if (String(url).length > 1000) throw new TypeError("URL too long");
+          super(url, base);
+        }
+      }
+    );
+    try {
+      expect(toGatewayUrl(`/ipfs/${CIDV0}/${"a".repeat(2000)}`)).toBeNull();
+      expect(toGatewayUrl(`ipfs://${CIDV0}/${"a".repeat(2000)}?x`)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([
     ".evil.example/x.png",
     "@evil.example/x.png",

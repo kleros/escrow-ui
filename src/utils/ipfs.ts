@@ -36,7 +36,13 @@ export const toGatewayUrl = (value: unknown): string | null => {
   if (/%(?:2f|5c)/i.test(path)) return null;
   const match = /^\/ipfs\/([^/?#]+)(\/[^?#]*)?$/.exec(path);
   if (!match || !CID.test(match[1])) return null;
-  const url = new URL(path, GATEWAY_ORIGIN);
+  let url: URL;
+  try {
+    // Firefox throws on URLs longer than 1 MiB; such a reference is not linked.
+    url = new URL(path, GATEWAY_ORIGIN);
+  } catch {
+    return null;
+  }
   const segments = url.pathname.split("/");
   return url.origin === GATEWAY_ORIGIN && segments[1] === "ipfs" && segments[2] === match[1] ? url.href : null;
 };
