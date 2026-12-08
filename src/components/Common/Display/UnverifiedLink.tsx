@@ -49,7 +49,8 @@ interface Props {
 
 //An https link to another site opens only after a confirm naming its host; anything else is shown as text.
 export default function UnverifiedLink({ value, className, children }: Props) {
-  const raw = value?.trim();
+  //The value comes from JSON another party stored on IPFS, so at runtime it may not be a string.
+  const raw = typeof value === "string" ? value.trim() : "";
   if (!raw) return null;
 
   const url = toExternalHttpsUrl(raw);

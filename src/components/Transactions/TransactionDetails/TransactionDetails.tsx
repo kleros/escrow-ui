@@ -86,7 +86,10 @@ export default function TransactionDetails({ id, contractAddress }: Props) {
     }
 
     const items = transaction.timeline.map((event) => {
-      const evidenceUrl = toStoredIpfsUrl(event.evidenceURI);
+      //fileURI comes from evidence JSON a party stored on IPFS: typed as a string, but any JSON value at runtime.
+      const evidenceURI =
+        typeof event.evidenceURI === "string" ? event.evidenceURI : undefined;
+      const evidenceUrl = toStoredIpfsUrl(evidenceURI);
 
       return {
         title: event.title,
@@ -101,7 +104,7 @@ export default function TransactionDetails({ id, contractAddress }: Props) {
               View transaction
             </StyledA>
 
-            {event.evidenceURI?.trim() && (
+            {evidenceURI?.trim() && (
               <>
                 <StyledSpan>|</StyledSpan>
                 {evidenceUrl ? (
@@ -113,7 +116,7 @@ export default function TransactionDetails({ id, contractAddress }: Props) {
                     View evidence
                   </StyledA>
                 ) : (
-                  <StyledUnverifiedLink value={event.evidenceURI}>
+                  <StyledUnverifiedLink value={evidenceURI}>
                     View evidence
                   </StyledUnverifiedLink>
                 )}

@@ -51,4 +51,13 @@ describe("UnverifiedLink", () => {
     const { container } = renderLink(value);
     expect(container.innerHTML).toBe("");
   });
+
+  //Stored JSON is untyped at runtime: another party can write any JSON value here.
+  it.each([[1], [1.5], [true], [{}], [["x"]]])(
+    "renders nothing for the non-string %j",
+    (value) => {
+      const { container } = renderLink(value as unknown as string);
+      expect(container.innerHTML).toBe("");
+    }
+  );
 });
