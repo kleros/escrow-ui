@@ -1,5 +1,6 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { toGatewayUrl, toStoredIpfsUrl } from "./ipfs";
+import { isContentAddressed, toGatewayUrl, toStoredIpfsUrl } from "./ipfs";
 
 vi.mock("config/ipfs", () => ({ IPFS_GATEWAY_URL: "https://ipfs.example" }));
 
@@ -98,5 +99,39 @@ describe("toGatewayUrl", () => {
     "https://evil.example/not-ipfs/x",
   ])("rejects %s", (input) => {
     expect(toGatewayUrl(input)).toBeNull();
+  });
+});
+
+describe("stored values of extreme size", () => {
+  const huge = "b" + "a".repeat(6_000_000);
+
+  it("refuses a 6,000,000-character CID without throwing", () => {
+    expect(() => isContentAddressed(huge)).not.toThrow();
+    expect(isContentAddressed(huge)).toBe(false);
+    expect(toStoredIpfsUrl(huge)).toBeNull();
+    expect(toGatewayUrl(`ipfs://${huge}`)).toBeNull();
+  });
+
+  it("refuses a gateway URL whose CID has 6,000,000 characters without throwing", () => {
+    expect(toGatewayUrl(`https://ipfs.io/ipfs/${huge}`)).toBeNull();
+  });
+
+  it("refuses a CID over 200 characters and keeps one at 200", () => {
+    const at200 = "b" + "a".repeat(199);
+    expect(toGatewayUrl(`ipfs://${at200}`)).toBe(`${GATEWAY}/ipfs/${at200}`);
+    expect(toGatewayUrl(`ipfs://${at200}a`)).toBeNull();
+    expect(isContentAddressed(at200)).toBe(true);
+    expect(isContentAddressed(`${at200}a`)).toBe(false);
+  });
+});
+
+describe("URLs with credentials", () => {
+  it.each([
+    `https://user:secret@ipfs.io/ipfs/${CIDV0}`,
+    `https://user@ipfs.io/ipfs/${CIDV0}`,
+    `https://:secret@ipfs.io/ipfs/${CIDV0}`,
+  ])("does not map %s to the gateway", (input) => {
+    expect(toGatewayUrl(input)).toBeNull();
+    expect(toStoredIpfsUrl(input)).toBeNull();
   });
 });
