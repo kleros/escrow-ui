@@ -2,7 +2,7 @@ import { IPFS_GATEWAY_URL } from "config/ipfs";
 import { isSafeUrl, parseUrl } from "utils/urlValidation";
 
 //CID shape check for CIDv0 and CIDv1 in base32 (the standard's default encoding).
-const CID_REGEX = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})([/?#]|$)/;
+const CID_REGEX = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,199})([/?#]|$)/;
 
 //Strips the common IPFS URI prefixes, leaving only the CID or CID/path.
 const toIpfsPath = (uri: string) =>
@@ -15,7 +15,7 @@ const toIpfsPath = (uri: string) =>
 export const IMAGE_GATEWAY = "https://cdn.kleros.link";
 
 const GATEWAY_ORIGIN = new URL(IMAGE_GATEWAY).origin;
-const CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$/;
+const CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,199})$/;
 
 /** Returns `<gateway>/ipfs/<cid>[/path]` for IPFS references, or null for anything else. */
 export const toGatewayUrl = (value: unknown): string | null => {
@@ -30,7 +30,9 @@ export const toGatewayUrl = (value: unknown): string | null => {
   } else if (path.startsWith("ipfs/")) path = "/" + path;
   else if (/^https:\/\//i.test(path)) {
     try {
-      path = new URL(path).pathname;
+      const parsed = new URL(path);
+      if (parsed.username || parsed.password) return null;
+      path = parsed.pathname;
     } catch {
       return null;
     }

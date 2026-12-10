@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import styled from "styled-components";
 import { IPFS_GATEWAY_URL } from "config/ipfs";
 import { IMAGE_GATEWAY } from "utils/ipfs";
@@ -33,9 +33,20 @@ const GATEWAY_ORIGINS = [IMAGE_GATEWAY, IPFS_GATEWAY_URL].map(
   (gateway) => parseUrl(gateway)?.origin
 );
 
+const MAX_LINK_CHARS = 2048;
+const PREVIEW_CHARS = 120;
+const EXPANDED_CHARS = 10_000;
+
+const clip = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max)}…` : text;
+
 const toExternalHttpsUrl = (value: string): URL | null => {
-  const url = parseUrl(value);
-  return url?.protocol === "https:" && !GATEWAY_ORIGINS.includes(url.origin)
+  if (value.length > MAX_LINK_CHARS) return null;
+  const url = parseUrl(value.trim());
+  return url?.protocol === "https:" &&
+    !url.username &&
+    !url.password &&
+    !GATEWAY_ORIGINS.includes(url.origin)
     ? url
     : null;
 };
@@ -49,16 +60,31 @@ interface Props {
 
 //An https link to another site opens only after a confirm naming its host; anything else is shown as text.
 export default function UnverifiedLink({ value, className, children }: Props) {
+  const [expandedValue, setExpandedValue] = useState<string | null>(null);
   //The value comes from JSON another party stored on IPFS, so at runtime it may not be a string.
-  const raw = typeof value === "string" ? value.trim() : "";
-  if (!raw) return null;
+  if (typeof value !== "string" || !/\S/.test(value)) return null;
 
-  const url = toExternalHttpsUrl(raw);
+  const url = toExternalHttpsUrl(value);
   if (!url) {
+    const isExpanded = expandedValue === value;
     return (
       <UnverifiedText className={className}>
         {children}
-        <span>{`(Link could not be verified: ${raw})`}</span>
+        <span>{`(Link could not be verified: ${clip(
+          value,
+          isExpanded ? EXPANDED_CHARS : PREVIEW_CHARS
+        )})`}</span>
+        {!isExpanded && value.length > PREVIEW_CHARS ? (
+          <LinkButton type="button" onClick={() => setExpandedValue(value)}>
+            Show full link
+          </LinkButton>
+        ) : null}
+        <LinkButton
+          type="button"
+          onClick={() => navigator.clipboard?.writeText(value).catch(() => {})}
+        >
+          Copy link
+        </LinkButton>
       </UnverifiedText>
     );
   }
@@ -71,12 +97,7 @@ export default function UnverifiedLink({ value, className, children }: Props) {
   };
 
   return (
-    <LinkButton
-      type="button"
-      className={className}
-      title={url.href}
-      onClick={handleClick}
-    >
+    <LinkButton type="button" className={className} onClick={handleClick}>
       {children}
     </LinkButton>
   );
