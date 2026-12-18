@@ -91,7 +91,7 @@ vi.mock("viem/actions", () => ({
 async function loadEvidenceEvent(fetchEvidence: () => Promise<unknown>) {
   fetchEvidenceJson = fetchEvidence;
   //No retries, so a failing query fails at once instead of after react-query's backoff.
-  //No garbage-collection timer, so no query outlives its test.
+  //No garbage-collection timer, so no timer is left running after the test.
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
