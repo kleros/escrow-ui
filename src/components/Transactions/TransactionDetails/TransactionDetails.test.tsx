@@ -59,7 +59,7 @@ describe("TransactionDetails evidence link", () => {
     ).toMatch(new RegExp(`/ipfs/${CID}/evidence\\.pdf$`));
   });
 
-  //Evidence JSON is written by a party, so fileURI can be any JSON value at runtime.
+  //parseEvidence already drops a non-string fileURI. These cases test the page's own check behind it.
   it.each([[1], [true], [{}], [["x"]]])(
     "shows the event without an evidence link for %j",
     (value) => {
