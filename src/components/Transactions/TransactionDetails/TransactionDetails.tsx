@@ -86,7 +86,8 @@ export default function TransactionDetails({ id, contractAddress }: Props) {
     }
 
     const items = transaction.timeline.map((event) => {
-      //fileURI comes from evidence JSON a party stored on IPFS: typed as a string, but any JSON value at runtime.
+      //fileURI comes from evidence JSON a party stored on IPFS. parseEvidence already checks it is a string;
+      //this guard stays because a non-string here would throw in .trim() and blank the page.
       const evidenceURI =
         typeof event.evidenceURI === "string" ? event.evidenceURI : undefined;
       const evidenceUrl = toStoredIpfsUrl(evidenceURI);

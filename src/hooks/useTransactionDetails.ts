@@ -17,6 +17,7 @@ import {
   getBlockExplorerLink,
 } from "utils/common";
 import { formatTimelineEvents } from "utils/transaction";
+import { parseEvidence } from "utils/evidence";
 import {
   appealDecisionEvent,
   disputeEvent,
@@ -29,7 +30,6 @@ import {
   type MetaEvidenceLogs,
   type TimelineEventLogs,
 } from "config/contracts/events";
-import type { Evidence } from "model/Evidence";
 import type { TimelineEvent } from "model/TimelineEvent";
 import type { ArbitrationInfo } from "model/ArbitrationInfo";
 import { KLEROS_LIQUID_ABI } from "config/contracts/abi/klerosLiquid";
@@ -235,16 +235,17 @@ async function fetchEvidenceContent(logs: EvidenceLogs) {
     logs.map(async (log) => {
       try {
         if (!log.args._evidence) return null;
-        const content = (await ipfsFetch(log.args._evidence)) as Evidence;
+        const content = await ipfsFetch(log.args._evidence);
 
         //Old UI allowed evidence to be text (e.g. links). This will no longer be the case, only PDFs.
-        //However, to still display evidence such as this that was uploaded in the old UI, we can check if we downloaded an actual file by checking the fileURI.
-        //If we didn't, just use the log URI, and the user will have access to the text evidence uploaded, in JSON format.
-        if (!content.fileURI) {
-          content.fileURI = log.args._evidence;
+        //parseEvidence links such evidence to its own JSON, so the text stays reachable.
+        const evidence = parseEvidence(content, log.args._evidence);
+        if (!evidence) {
+          console.error(
+            `Evidence ${log.args._evidence} is not in the expected format`
+          );
         }
-
-        return content;
+        return evidence;
       } catch (error) {
         console.error(
           `Failed to fetch IPFS content for evidence ${log.args._evidence}: ${error}`

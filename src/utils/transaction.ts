@@ -133,12 +133,16 @@ export function formatTimelineEvents(
           (log) => log.transactionHash === event.transactionHash
         );
         const evidence = evidenceContent[evidenceIndex];
+        //parseEvidence already drops a non-string name. This check stays because turning one into text can throw,
+        //which would fail the whole page.
+        const name =
+          typeof evidence?.name === "string" ? evidence.name : undefined;
 
         return {
-          title: evidence
+          title: name
             ? `${addressToShortString(
                 event.args._party as string
-              )} submitted "${evidence.name}" as evidence`
+              )} submitted "${name}" as evidence`
             : `${addressToShortString(
                 event.args._party as string
               )} submitted evidence`,
