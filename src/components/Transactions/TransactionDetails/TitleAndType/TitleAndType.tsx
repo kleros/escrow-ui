@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { TermsNote } from "components/Common/Display/TermsNote";
 
 const TitleContainer = styled.div`
   @media (max-width: ${({ theme }) => theme.breakpoints.sm}) {
@@ -19,15 +20,17 @@ const Title = styled.h1`
 `;
 
 interface Props {
-  escrowType: string;
-  title: string;
+  escrowType?: string;
+  title?: string;
 }
 
 export default function TitleAndType({ escrowType, title }: Props) {
   return (
     <TitleContainer>
-      <EscrowType>{escrowType}</EscrowType>
-      <Title>{title}</Title>
+      <EscrowType>
+        {escrowType ?? <TermsNote>Couldn't load the escrow type</TermsNote>}
+      </EscrowType>
+      <Title>{title ?? <TermsNote>Couldn't load the title</TermsNote>}</Title>
     </TitleContainer>
   );
 }

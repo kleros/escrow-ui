@@ -2,6 +2,7 @@ import styled, { css } from "styled-components";
 import { toStoredIpfsUrl } from "utils/ipfs";
 import UnverifiedLink from "components/Common/Display/UnverifiedLink";
 import DocIcon from "assets/doc.svg?react";
+import { TermsNote } from "components/Common/Display/TermsNote";
 
 const StyledP = styled.p`
   font-weight: bold;
@@ -40,14 +41,18 @@ const StyledUnverifiedLink = styled(UnverifiedLink)`
 `;
 
 interface Props {
-  description: string;
+  //Undefined when the terms file lacks it or stores it with the wrong type.
+  description?: string;
   agreementDocURI?: string;
+  //The terms file names an attachment, but not as text.
+  agreementDocBroken?: boolean;
   useIpfs?: boolean;
 }
 
 export default function Agreement({
   description,
   agreementDocURI,
+  agreementDocBroken = false,
   useIpfs = true,
 }: Props) {
   // Without IPFS the URI is a blob: URL of the user's own file.
@@ -63,9 +68,13 @@ export default function Agreement({
     <>
       <StyledP>Terms</StyledP>
 
-      <Description>{description}</Description>
+      <Description>
+        {description ?? <TermsNote>Couldn't load the description</TermsNote>}
+      </Description>
 
-      {documentUrl ? (
+      {agreementDocBroken ? (
+        <TermsNote>Couldn't load the attached file</TermsNote>
+      ) : documentUrl ? (
         <StyledA href={documentUrl} target="_blank" rel="noopener noreferrer">
           {linkContent}
         </StyledA>

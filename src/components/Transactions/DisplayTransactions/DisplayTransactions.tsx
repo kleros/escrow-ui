@@ -55,7 +55,9 @@ export default function DisplayTransactions() {
     const searchLower = search.toLowerCase();
     return transactions.filter(
       (transaction) =>
-        transaction.metaEvidence.title.toLowerCase().includes(searchLower) ||
+        (transaction.metaEvidence.title ?? "")
+          .toLowerCase()
+          .includes(searchLower) ||
         transaction.metaEvidence.sender.toLowerCase().includes(searchLower) ||
         transaction.metaEvidence.receiver.toLowerCase().includes(searchLower)
     );
