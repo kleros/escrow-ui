@@ -20,6 +20,9 @@ vi.mock("hooks/useTransactionDetails", () => ({
         amount: "1",
         sender: "0x1",
         receiver: "0x2",
+        token: { ticker: "ETH", decimals: 18 },
+        fileURIBroken: false,
+        dueDateBroken: false,
       },
       timeline: [
         {

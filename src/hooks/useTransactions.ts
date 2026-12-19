@@ -13,7 +13,8 @@ import { fetchBlockTimestamps } from "utils/common";
 import { type Client } from "viem";
 import { useMemo } from "react";
 import { ipfsFetch } from "utils/ipfs";
-import type { MetaEvidence } from "model/MetaEvidence";
+import type { Terms } from "model/Terms";
+import { toTerms } from "utils/terms";
 import { TransactionStatus, type TransactionMini } from "model/Transaction";
 import { mapTransactionStatus } from "utils/transaction";
 import { QUERY_KEYS } from "config/queryKeys";
@@ -90,14 +91,13 @@ async function fetchContractMetaEvidenceLogs(
   });
 }
 
-//Fetch from IPFS the JSON content for each log in the array
+//Fetch from IPFS the JSON content for each log in the array, or null where it fails to load
 async function fetchLogsContentFromIPFS(logs: MetaEvidenceLogs) {
   return await Promise.all(
-    logs.map(async (log) => {
+    logs.map(async (log): Promise<unknown> => {
       try {
         if (!log.args._evidence) return null;
-        const content = await ipfsFetch(log.args._evidence);
-        return content as MetaEvidence;
+        return await ipfsFetch(log.args._evidence);
       } catch (error) {
         console.error(
           `Failed to fetch IPFS content for txID ${log.args._metaEvidenceID}: ${error}`
@@ -112,7 +112,7 @@ function mapToTransactionMini(
   txID: bigint,
   blockTimestamp: bigint,
   contractAddress: `0x${string}`,
-  metaEvidence: MetaEvidence,
+  metaEvidence: Terms,
   userParty: string,
   status: number,
   txAmountInEscrow: string,
@@ -211,18 +211,23 @@ export function useTransactions() {
           //Map the results to a TransactionMini object
           const txs = txDetails
             .map((tx, index) => {
-              //Get the corresponding meta evidence content - we can rely on the order of Promise.all
-              const metaEvidence = metaEvidenceContent[index];
-
-              //Shouldn't happen, but if we did not get the details or the meta evidence, skip for now
-              if (tx.status !== "success" || !metaEvidence) return null;
+              //Shouldn't happen, but if we did not get the details, skip for now
+              if (tx.status !== "success") return null;
 
               //Some txs may have wrong metaevidence. As an example, two possible scenarios:
               //1. The old frontend uploads the metaevidence before the user is asked to submit the transaction. The user can, in the last step (after the metaevidence is uploaded), switch to a different wallet and submit the transaction.
               //2. A user interacts with the contract directly and uploads badly formed metaevidence.
-              //For most information, we already default to the onchain data as the source of truth, but here it's best to manually replace the sender and receiver in the metaevidence object so it can be used throughout the app.
-              metaEvidence.sender = tx.result[0] as string;
-              metaEvidence.receiver = tx.result[1] as string;
+              //So the sender and receiver come from the contract, and each field of the file is checked before it is shown.
+              //We can rely on the order of Promise.all to match the meta evidence content to the tx
+              const metaEvidence = toTerms(
+                metaEvidenceContent[index],
+                tx.result[0] as string,
+                tx.result[1] as string,
+                contractIndex < 2
+              );
+
+              //Without usable terms there is not enough to display, so skip this escrow; the others still show
+              if (!metaEvidence) return null;
 
               //Note we can rely on the order of batch fetches
               return mapToTransactionMini(

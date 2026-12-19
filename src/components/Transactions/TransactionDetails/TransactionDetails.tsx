@@ -177,10 +177,11 @@ export default function TransactionDetails({ id, contractAddress }: Props) {
       <Summary
         originalAmount={transaction.metaEvidence.amount}
         escrowAmount={transaction.amountInEscrow}
-        ticker={transaction.metaEvidence.token?.ticker ?? "ETH"}
+        ticker={transaction.metaEvidence.token.ticker}
         sender={transaction.metaEvidence.sender}
         receiver={transaction.metaEvidence.receiver}
-        deadline={transaction.metaEvidence.extraData?.["Due Date (Local Time)"]}
+        deadline={transaction.metaEvidence.dueDate}
+        deadlineBroken={transaction.metaEvidence.dueDateBroken}
         expiryTime={transaction.expiryTimestamp}
       />
 
@@ -189,6 +190,7 @@ export default function TransactionDetails({ id, contractAddress }: Props) {
       <Agreement
         description={transaction.metaEvidence.description}
         agreementDocURI={transaction.metaEvidence.fileURI}
+        agreementDocBroken={transaction.metaEvidence.fileURIBroken}
       />
 
       <DefaultDivider />

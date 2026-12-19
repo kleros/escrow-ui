@@ -23,9 +23,13 @@ const HELPER_ADDRESSES = Object.values(
   MULTIPLE_ARBITRABLE_TRANSACTION_ADDRESS
 ).flatMap(Object.values);
 
+//The ETH escrow contracts hold ETH; the others hold an ERC-20 token.
+export function isEthContract(address: `0x${string}`) {
+  return HELPER_ADDRESSES.includes(address);
+}
+
 export function addressToAbi(address: `0x${string}`) {
-  const exists = HELPER_ADDRESSES.includes(address);
-  return exists
+  return isEthContract(address)
     ? MULTIPLE_ARBITRABLE_TRANSACTION_ABI
     : MULTIPLE_ARBITRABLE_TOKEN_TRANSACTION_ABI;
 }

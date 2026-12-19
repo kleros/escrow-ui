@@ -1,6 +1,6 @@
 import type { ArbitrationInfo } from "./ArbitrationInfo";
 import type { DisputeInfo } from "./Dispute";
-import type { MetaEvidence } from "./MetaEvidence";
+import type { Terms } from "./Terms";
 import type { TimelineEvent } from "./TimelineEvent";
 
 export enum TransactionStatus {
@@ -30,7 +30,7 @@ interface BaseTransaction {
   createdAt: string;
   lastInteraction: number;
   arbitrableAddress: string;
-  metaEvidence: MetaEvidence;
+  metaEvidence: Terms;
   formattedStatus: FormattedTransactionStatus;
 }
 

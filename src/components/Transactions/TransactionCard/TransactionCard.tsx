@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import styled from "styled-components";
 import { addressToShortString } from "utils/common";
 import { TransactionStatusTag } from "components/Transactions/TransactionStatusTag/TransactionStatusTag";
+import { TermsNote } from "components/Common/Display/TermsNote";
 
 const StyledCard = styled(Card)`
   display: flex;
@@ -59,9 +60,9 @@ const Description = styled.p`
   -webkit-line-clamp: 3;
 `;
 
-const AmountTag = styled(Tag)`
+const AmountTag = styled(Tag)<{ $note: boolean }>`
   pointer-events: none;
-  text-transform: capitalize;
+  text-transform: ${({ $note }) => ($note ? "none" : "capitalize")};
   font-weight: bold;
   max-width: 50%;
 
@@ -86,6 +87,14 @@ interface Props {
 }
 
 export default function TransactionCard({ transaction }: Props) {
+  const { metaEvidence, userPartyLabel } = transaction;
+  const amountMissing = metaEvidence.amount === undefined;
+  //The tag is capped at half the card width, so the note is short. Capitalized here because the tag's
+  //capitalize style would capitalize every word of the note.
+  const amountText = amountMissing
+    ? `${userPartyLabel.charAt(0).toUpperCase()}${userPartyLabel.slice(1)}: amount unknown`
+    : `${userPartyLabel}: ${metaEvidence.amount} ${metaEvidence.token.ticker}`;
+
   return (
     <Link
       to={`/transaction/${transaction.arbitrableAddress}/${transaction.id}`}
@@ -98,16 +107,19 @@ export default function TransactionCard({ transaction }: Props) {
             text={transaction.formattedStatus}
             forceMaxWidth
           />
-          <AmountTag
-            active
-            text={`${transaction.userPartyLabel}: ${
-              transaction.metaEvidence.amount
-            } ${transaction.metaEvidence.token?.ticker ?? "ETH"}`}
-          />
+          <AmountTag active $note={amountMissing} text={amountText} />
         </CardEdge>
         <CardBody>
-          <Title>{transaction.metaEvidence.title}</Title>
-          <Description>{transaction.metaEvidence.description}</Description>
+          <Title>
+            {metaEvidence.title ?? (
+              <TermsNote>Couldn't load the title</TermsNote>
+            )}
+          </Title>
+          <Description>
+            {metaEvidence.description ?? (
+              <TermsNote>Couldn't load the description</TermsNote>
+            )}
+          </Description>
         </CardBody>
         <CardEdge>
           <AddressTag
