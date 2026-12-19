@@ -105,8 +105,8 @@ export default function Actions({ transaction, isBuyer }: Props) {
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
             escrowAmount={transaction.amountInEscrow}
-            ticker={transaction.metaEvidence.token?.ticker ?? "ETH"}
-            decimals={Number(transaction.metaEvidence.token?.decimals ?? 18)}
+            ticker={transaction.metaEvidence.token.ticker}
+            decimals={transaction.metaEvidence.token.decimals}
             onlyFullPayment={onlyFullPayment}
           />
         )}
@@ -116,8 +116,8 @@ export default function Actions({ transaction, isBuyer }: Props) {
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
             escrowAmount={transaction.amountInEscrow}
-            ticker={transaction.metaEvidence.token?.ticker ?? "ETH"}
-            decimals={Number(transaction.metaEvidence.token?.decimals ?? 18)}
+            ticker={transaction.metaEvidence.token.ticker}
+            decimals={transaction.metaEvidence.token.decimals}
           />
         )}
 
@@ -125,7 +125,7 @@ export default function Actions({ transaction, isBuyer }: Props) {
           <Execute
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
-            isNative={transaction.metaEvidence.token?.ticker === "ETH"}
+            isNative={transaction.metaEvidence.token.ticker === "ETH"}
             setIsExecuteError={setIsActionError}
           />
         )}
@@ -135,7 +135,7 @@ export default function Actions({ transaction, isBuyer }: Props) {
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
             arbitrationCost={transaction.arbitrationInfo.arbitrationCost}
-            isNative={transaction.metaEvidence.token?.ticker === "ETH"}
+            isNative={transaction.metaEvidence.token.ticker === "ETH"}
             isBuyer={isBuyer}
             hasToDepositFee={showDepositArbitrationFeeButton}
             depositFeeDeadline={depositFeeDeadline}
@@ -146,7 +146,7 @@ export default function Actions({ transaction, isBuyer }: Props) {
           <Withdraw
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
-            isNative={transaction.metaEvidence.token?.ticker === "ETH"}
+            isNative={transaction.metaEvidence.token.ticker === "ETH"}
             isBuyer={isBuyer}
             depositFeeDeadline={depositFeeDeadline}
             setIsWithdrawError={setIsActionError}
@@ -157,7 +157,7 @@ export default function Actions({ transaction, isBuyer }: Props) {
           <OngoingDisputeInfo
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
-            isNative={transaction.metaEvidence.token?.ticker === "ETH"}
+            isNative={transaction.metaEvidence.token.ticker === "ETH"}
             disputeId={transaction.disputeId}
             disputeInfo={transaction.disputeInfo}
             isBuyer={isBuyer}

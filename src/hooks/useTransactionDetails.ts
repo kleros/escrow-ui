@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { getLogs, readContract } from "viem/actions";
 import { formatUnits, type Client } from "viem";
 import { ipfsFetch } from "utils/ipfs";
-import type { MetaEvidence } from "model/MetaEvidence";
+import type { Terms } from "model/Terms";
+import { toTerms } from "utils/terms";
 import {
   NO_TIMEOUT_VALUE_OLD_FRONTEND,
   TransactionStatus,
@@ -15,6 +16,7 @@ import {
   addressToAbi,
   fetchBlockTimestamps,
   getBlockExplorerLink,
+  isEthContract,
 } from "utils/common";
 import { formatTimelineEvents } from "utils/transaction";
 import { parseEvidence } from "utils/evidence";
@@ -217,11 +219,13 @@ async function fetchDisputeInfo(
   };
 }
 
-async function fetchMetaEvidenceContent(log: MetaEvidenceLogs[0]) {
+//The terms file's JSON content, or null if it fails to load
+async function fetchMetaEvidenceContent(
+  log: MetaEvidenceLogs[0]
+): Promise<unknown> {
   try {
     if (!log.args._evidence) return null;
-    const content = await ipfsFetch(log.args._evidence);
-    return content as MetaEvidence;
+    return await ipfsFetch(log.args._evidence);
   } catch (error) {
     console.error(
       `Failed to fetch IPFS content for txID ${log.args._metaEvidenceID}: ${error}`
@@ -263,28 +267,28 @@ function mapToTransaction(
   contractAddress: `0x${string}`,
   arbitrationInfo: ArbitrationInfo,
   disputeInfo: DisputeInfo | undefined,
-  metaEvidence: MetaEvidence,
+  metaEvidence: Terms,
   status: number,
   lastInteraction: number,
+  timeout: number,
   amountInEscrow: string,
   blockExplorerLink: string,
   timelineEvents: TimelineEvent[]
 ): Transaction {
   //The timeout is not required in the old frontend and a placeholder value is used instead.
-  const isLegacyTimeout =
-    metaEvidence.timeout === NO_TIMEOUT_VALUE_OLD_FRONTEND;
+  const isLegacyTimeout = timeout === NO_TIMEOUT_VALUE_OLD_FRONTEND;
 
   //The due date is not required in the old frontend. As a last resort, we fallback to the last interaction.
-  //Not ideal, but it's the best we can do to maintain backwards compatibility.
-  const deadlineTimestamp = metaEvidence.extraData?.["Due Date (Local Time)"]
-    ? new Date(metaEvidence.extraData["Due Date (Local Time)"]).getTime() / 1000
+  //Not ideal, but it's the best we can do to maintain backwards compatibility. A due date that is not a date counts as missing.
+  const deadlineTimestamp = metaEvidence.dueDate
+    ? new Date(metaEvidence.dueDate).getTime() / 1000
     : lastInteraction;
 
   //If the transaction is a legacy transaction without a timeout, we fallback to the deadline timestamp.
   //If the transaction is not a legacy transaction, we use the timeout.
   const expiryTimestamp = isLegacyTimeout
     ? deadlineTimestamp
-    : lastInteraction + metaEvidence.timeout;
+    : lastInteraction + timeout;
 
   return {
     id: id,
@@ -362,7 +366,7 @@ export function useTransactionDetails({ id, contractAddress }: Props) {
         (log) => log.eventName === evidenceEvent.name
       );
 
-      const [disputeInfo, metaEvidence, evidenceContent, blockTimestamps] =
+      const [disputeInfo, termsContent, evidenceContent, blockTimestamps] =
         await Promise.all([
           hasDispute
             ? fetchDisputeInfo(
@@ -380,15 +384,18 @@ export function useTransactionDetails({ id, contractAddress }: Props) {
           ),
         ]);
 
+      //See useTransactions.ts for why the sender and receiver come from the contract
+      const metaEvidence = toTerms(
+        termsContent,
+        details[0] as string,
+        details[1] as string,
+        isEthContract(contractAddress)
+      );
       if (!metaEvidence) return undefined;
-
-      //See useTransactions.ts for why we do this
-      metaEvidence.sender = details[0] as string;
-      metaEvidence.receiver = details[1] as string;
 
       const amountInEscrow = formatUnits(
         details[2],
-        (metaEvidence.token?.decimals as number) ?? 18
+        metaEvidence.token.decimals
       );
 
       const blockExplorerLink = getBlockExplorerLink(
@@ -403,8 +410,8 @@ export function useTransactionDetails({ id, contractAddress }: Props) {
         blockTimestamps,
         metaEvidence.receiver,
         metaEvidence.sender,
-        metaEvidence.token?.ticker ?? "ETH",
-        (metaEvidence.token?.decimals as number) ?? 18,
+        metaEvidence.token.ticker,
+        metaEvidence.token.decimals,
         chainId ?? 1
       );
 
@@ -418,6 +425,8 @@ export function useTransactionDetails({ id, contractAddress }: Props) {
         metaEvidence,
         status,
         Number(details[details.length - 2]), //last interaction
+        //The contract's timeout is the one it enforces. It matched the terms' timeout on every mainnet escrow checked.
+        Number(details[details.length - 6]), //timeout
         amountInEscrow,
         blockExplorerLink,
         timelineEvents

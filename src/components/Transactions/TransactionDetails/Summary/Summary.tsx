@@ -11,12 +11,15 @@ const Container = styled.div`
 `;
 
 interface Props {
-  originalAmount: string;
+  //Undefined when the terms file lacks it or stores it with the wrong type.
+  originalAmount?: string;
   escrowAmount: string;
   ticker: string;
   sender: string;
   receiver: string;
   deadline?: string;
+  //The terms file has a deadline that is not a date.
+  deadlineBroken?: boolean;
   expiryTime: number;
 }
 
@@ -27,13 +30,18 @@ export default function Summary({
   sender,
   receiver,
   deadline,
+  deadlineBroken = false,
   expiryTime,
 }: Props) {
   return (
     <Container>
       <StyledDisplaySmall
         label="Original amount"
-        text={`${originalAmount} ${ticker}`}
+        text={
+          originalAmount === undefined
+            ? "Couldn't load"
+            : `${originalAmount} ${ticker}`
+        }
         Icon={() => <></>}
       />
 
@@ -56,10 +64,12 @@ export default function Summary({
       />
 
       {/* Deadline is optional to maintain backwards compatibility with old frontend. */}
-      {deadline && (
+      {(deadline || deadlineBroken) && (
         <StyledDisplaySmall
           label="Delivery deadline (UTC)"
-          text={formatDeadlineDate(new Date(deadline))}
+          text={
+            deadline ? formatDeadlineDate(new Date(deadline)) : "Couldn't load"
+          }
           Icon={() => <></>}
         />
       )}

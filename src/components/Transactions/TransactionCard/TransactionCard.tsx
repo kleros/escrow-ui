@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import styled from "styled-components";
 import { addressToShortString } from "utils/common";
 import { TransactionStatusTag } from "components/Transactions/TransactionStatusTag/TransactionStatusTag";
+import { TermsNote } from "components/Common/Display/TermsNote";
 
 const StyledCard = styled(Card)`
   display: flex;
@@ -50,13 +51,18 @@ const Title = styled.p`
   white-space: nowrap;
 `;
 
-const Description = styled.p`
+//The card has a fixed height, so the description loses a line when the amount note takes one.
+const Description = styled.p<{ $lines: number }>`
   display: -webkit-box;
   text-overflow: ellipsis;
   overflow: hidden;
   word-break: break-word;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: ${({ $lines }) => $lines};
+`;
+
+const AmountNote = styled.p`
+  flex-shrink: 0;
 `;
 
 const AmountTag = styled(Tag)`
@@ -86,6 +92,13 @@ interface Props {
 }
 
 export default function TransactionCard({ transaction }: Props) {
+  const { metaEvidence, userPartyLabel } = transaction;
+  const amountMissing = metaEvidence.amount === undefined;
+  //The tag is capped at half the card width, so it keeps only the party label and the note goes in the body.
+  const amountText = amountMissing
+    ? userPartyLabel
+    : `${userPartyLabel}: ${metaEvidence.amount} ${metaEvidence.token.ticker}`;
+
   return (
     <Link
       to={`/transaction/${transaction.arbitrableAddress}/${transaction.id}`}
@@ -98,16 +111,24 @@ export default function TransactionCard({ transaction }: Props) {
             text={transaction.formattedStatus}
             forceMaxWidth
           />
-          <AmountTag
-            active
-            text={`${transaction.userPartyLabel}: ${
-              transaction.metaEvidence.amount
-            } ${transaction.metaEvidence.token?.ticker ?? "ETH"}`}
-          />
+          <AmountTag active text={amountText} />
         </CardEdge>
         <CardBody>
-          <Title>{transaction.metaEvidence.title}</Title>
-          <Description>{transaction.metaEvidence.description}</Description>
+          <Title>
+            {metaEvidence.title ?? (
+              <TermsNote>Couldn't load the title</TermsNote>
+            )}
+          </Title>
+          <Description $lines={amountMissing ? 2 : 3}>
+            {metaEvidence.description ?? (
+              <TermsNote>Couldn't load the description</TermsNote>
+            )}
+          </Description>
+          {amountMissing && (
+            <AmountNote>
+              <TermsNote>Couldn't load the amount</TermsNote>
+            </AmountNote>
+          )}
         </CardBody>
         <CardEdge>
           <AddressTag
