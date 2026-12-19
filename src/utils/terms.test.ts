@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { ETH_TOKEN, parseTerms, toTerms } from "./terms";
+import type { EscrowToken } from "model/EscrowToken";
+import { buildMetaEvidence } from "./metaEvidence";
+import { parseTerms, toTerms } from "./terms";
 
 const SENDER = "0x1111111111111111111111111111111111111111";
 const RECEIVER = "0x2222222222222222222222222222222222222222";
@@ -132,13 +134,18 @@ describe("parseTerms", () => {
       it.each([`{"toString":1}`, "{}", `["text"]`, "true", "false", "null"])(
         "drops %s",
         (value) => {
-          expect(parse(`{"${field}":${value}}`)?.[field]).toBeUndefined();
+          //Only the field is dropped: the escrow still shows.
+          const terms = parse(`{"${field}":${value}}`);
+          expect(terms).not.toBeNull();
+          expect(terms?.[field]).toBeUndefined();
         }
       );
 
       //JSON can't hold these, but nothing else may reach the page as text.
       it.each([Infinity, NaN])("drops %s", (value) => {
-        expect(parseTerms({ [field]: value })?.[field]).toBeUndefined();
+        const terms = parseTerms({ [field]: value });
+        expect(terms).not.toBeNull();
+        expect(terms?.[field]).toBeUndefined();
       });
 
       it("keeps the other fields when it is wrong", () => {
@@ -186,7 +193,7 @@ describe("parseTerms", () => {
   describe("due date", () => {
     it.each([
       "2026-01-15T10:00:00.000Z",
-      //The new frontend stores the local time with no zone.
+      //A date and time with no time zone also parses.
       "2026-01-15T10:00",
       "2019-08-07",
     ])("keeps the date %j", (dueDate) => {
@@ -255,7 +262,7 @@ describe("toTerms", () => {
     ])("uses ETH with 18 decimals when the file's token is %j", (token) => {
       expect(
         toTerms({ title: "Logo design", token }, SENDER, RECEIVER, true)?.token
-      ).toEqual(ETH_TOKEN);
+      ).toEqual({ ticker: "ETH", decimals: 18 });
     });
 
     it("reads an old-frontend file with no token", () => {
@@ -301,6 +308,7 @@ describe("toTerms", () => {
       ["0", 0],
       [255, 255],
       ["255", 255],
+      ["018", 18],
     ])("accepts decimals %j as %j", (decimals, expected) => {
       expect(tokenTerms({ ticker: "USDC", decimals })?.token).toEqual({
         ticker: "USDC",
@@ -319,6 +327,7 @@ describe("toTerms", () => {
       [""],
       [" 6"],
       ["1e1"],
+      ["0018"],
       [1.5],
       [null],
       [undefined],
@@ -342,5 +351,88 @@ describe("toTerms", () => {
         expect(tokenTerms(token)).toBeNull();
       }
     );
+  });
+});
+
+//The create flow writes the terms file with buildMetaEvidence. Every new escrow must read back in full.
+describe("buildMetaEvidence -> toTerms", () => {
+  const USDC: EscrowToken = {
+    name: "USD Coin",
+    ticker: "USDC",
+    address: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+    logo: "usdc.png",
+    decimals: 6,
+  };
+  const ETH: EscrowToken = {
+    name: "Ether",
+    ticker: "ETH",
+    address: "0x0000000000000000000000000000000000000000",
+    logo: "eth.png",
+    decimals: 18,
+  };
+  //Stored as JSON on IPFS and read back with ipfsFetch.
+  const roundTrip = (
+    token: EscrowToken,
+    arbitrableAddress: string,
+    isEthContract: boolean,
+    agreementFileURI?: string
+  ) =>
+    toTerms(
+      JSON.parse(
+        JSON.stringify(
+          buildMetaEvidence({
+            agreementFileURI,
+            amount: "2.5",
+            arbitrableAddress,
+            description: "Deliver the logo files.",
+            deadline: "2026-01-15T10:00:00.000Z",
+            timeout: 864000,
+            receiverAddress: RECEIVER,
+            senderAddress: SENDER,
+            escrowType: "General Service",
+            title: "Logo design",
+            token,
+          })
+        )
+      ),
+      SENDER,
+      RECEIVER,
+      isEthContract
+    );
+  const fields = {
+    sender: SENDER,
+    receiver: RECEIVER,
+    title: "Logo design",
+    description: "Deliver the logo files.",
+    subCategory: "General Service",
+    amount: "2.5",
+    fileURIBroken: false,
+    dueDate: "2026-01-15T10:00:00.000Z",
+    dueDateBroken: false,
+  };
+
+  it("reads an ETH escrow with an attached file", () => {
+    expect(
+      roundTrip(
+        ETH,
+        "0x0d67440946949fe293b45c52efd8a9b3d51e2522",
+        true,
+        FILE_URI
+      )
+    ).toEqual({
+      ...fields,
+      token: { ticker: "ETH", decimals: 18 },
+      fileURI: FILE_URI,
+    });
+  });
+
+  it("reads a token escrow with no attached file", () => {
+    expect(
+      roundTrip(USDC, "0xBCf0d1AD453728F75e9cFD4358ED187598A45e6c", false)
+    ).toEqual({
+      ...fields,
+      token: { ticker: "USDC", decimals: 6 },
+      fileURI: undefined,
+    });
   });
 });

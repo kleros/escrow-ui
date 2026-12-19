@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MULTIPLE_ARBITRABLE_TRANSACTION_ABI } from "config/contracts/abi/multipleArbitrableTransaction";
 import { MULTIPLE_ARBITRABLE_TOKEN_TRANSACTION_ABI } from "config/contracts/abi/mutlipleArbitrableTokenTransaction";
 import { getLogs } from "viem/actions";
-import { fetchBlockTimestamps } from "utils/common";
+import { fetchBlockTimestamps, isEthContract } from "utils/common";
 import { type Client } from "viem";
 import { useMemo } from "react";
 import { ipfsFetch } from "utils/ipfs";
@@ -182,10 +182,12 @@ export function useTransactions() {
           const txIDs = txIDsByContract[contractIndex]?.result ?? [];
           if (!txIDs.length) return [];
 
+          const isEth = isEthContract(contractAddress);
+
           //Batch fetch details for the txIDs
           const txDetails = await fetchContractTxDetails(
             contractAddress,
-            contractIndex < 2
+            isEth
               ? MULTIPLE_ARBITRABLE_TRANSACTION_ABI
               : MULTIPLE_ARBITRABLE_TOKEN_TRANSACTION_ABI,
             txIDs
@@ -223,7 +225,7 @@ export function useTransactions() {
                 metaEvidenceContent[index],
                 tx.result[0] as string,
                 tx.result[1] as string,
-                contractIndex < 2
+                isEth
               );
 
               //Without usable terms there is not enough to display, so skip this escrow; the others still show

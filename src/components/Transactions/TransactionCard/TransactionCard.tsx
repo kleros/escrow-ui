@@ -51,18 +51,23 @@ const Title = styled.p`
   white-space: nowrap;
 `;
 
-const Description = styled.p`
+//The card has a fixed height, so the description loses a line when the amount note takes one.
+const Description = styled.p<{ $lines: number }>`
   display: -webkit-box;
   text-overflow: ellipsis;
   overflow: hidden;
   word-break: break-word;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: ${({ $lines }) => $lines};
 `;
 
-const AmountTag = styled(Tag)<{ $note: boolean }>`
+const AmountNote = styled.p`
+  flex-shrink: 0;
+`;
+
+const AmountTag = styled(Tag)`
   pointer-events: none;
-  text-transform: ${({ $note }) => ($note ? "none" : "capitalize")};
+  text-transform: capitalize;
   font-weight: bold;
   max-width: 50%;
 
@@ -89,10 +94,9 @@ interface Props {
 export default function TransactionCard({ transaction }: Props) {
   const { metaEvidence, userPartyLabel } = transaction;
   const amountMissing = metaEvidence.amount === undefined;
-  //The tag is capped at half the card width, so the note is short. Capitalized here because the tag's
-  //capitalize style would capitalize every word of the note.
+  //The tag is capped at half the card width, so it keeps only the party label and the note goes in the body.
   const amountText = amountMissing
-    ? `${userPartyLabel.charAt(0).toUpperCase()}${userPartyLabel.slice(1)}: amount unknown`
+    ? userPartyLabel
     : `${userPartyLabel}: ${metaEvidence.amount} ${metaEvidence.token.ticker}`;
 
   return (
@@ -107,7 +111,7 @@ export default function TransactionCard({ transaction }: Props) {
             text={transaction.formattedStatus}
             forceMaxWidth
           />
-          <AmountTag active $note={amountMissing} text={amountText} />
+          <AmountTag active text={amountText} />
         </CardEdge>
         <CardBody>
           <Title>
@@ -115,11 +119,16 @@ export default function TransactionCard({ transaction }: Props) {
               <TermsNote>Couldn't load the title</TermsNote>
             )}
           </Title>
-          <Description>
+          <Description $lines={amountMissing ? 2 : 3}>
             {metaEvidence.description ?? (
               <TermsNote>Couldn't load the description</TermsNote>
             )}
           </Description>
+          {amountMissing && (
+            <AmountNote>
+              <TermsNote>Couldn't load the amount</TermsNote>
+            </AmountNote>
+          )}
         </CardBody>
         <CardEdge>
           <AddressTag

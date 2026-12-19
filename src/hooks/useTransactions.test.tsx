@@ -5,6 +5,8 @@ import { MemoryRouter } from "react-router";
 import { ThemeProvider } from "styled-components";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "theme/theme";
+import { MULTIPLE_ARBITRABLE_TRANSACTION_ABI } from "config/contracts/abi/multipleArbitrableTransaction";
+import { MULTIPLE_ARBITRABLE_TOKEN_TRANSACTION_ABI } from "config/contracts/abi/mutlipleArbitrableTokenTransaction";
 import TransactionCard from "components/Transactions/TransactionCard/TransactionCard";
 import { useTransactions } from "./useTransactions";
 
@@ -14,12 +16,14 @@ const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
 const CID = "QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o";
 //Mainnet, in the order the hook reads them: two ETH contracts, then two token contracts.
 const ETH_NON_TECHNICAL = "0xE2Dd8CCe2c33a04215074ADb4B5820B765d8Ed9D";
+const ETH_GENERAL = "0x0d67440946949fe293b45c52efd8a9b3d51e2522";
 const TOKEN_NON_TECHNICAL = "0xC25a0b9681ABF6F090AEd71a8c08fB564b41dab6";
+const TOKEN_GENERAL = "0xBCf0d1AD453728F75e9cFD4358ED187598A45e6c";
 const CONTRACTS = [
   ETH_NON_TECHNICAL,
-  "0x0d67440946949fe293b45c52efd8a9b3d51e2522",
+  ETH_GENERAL,
   TOKEN_NON_TECHNICAL,
-  "0xBCf0d1AD453728F75e9cFD4358ED187598A45e6c",
+  TOKEN_GENERAL,
 ];
 const GOOD_TERMS = {
   title: "Logo design",
@@ -32,6 +36,8 @@ const GOOD_TOKEN = { ticker: "USDC", decimals: 6 };
 //The connected wallet's escrows: per contract, each escrow's terms file and whether it loads.
 type Escrow = { id: bigint; terms: unknown; loads?: boolean };
 let escrows: Record<string, Escrow[]>;
+//The ABI each contract's transactions() rows were read with.
+let abiByContract: Record<string, unknown>;
 
 const termsUri = (contract: string, id: bigint) =>
   `/ipfs/${CID}/${contract}-${id}.json`;
@@ -55,17 +61,25 @@ vi.mock("wagmi/actions", () => ({
     {
       contracts,
     }: {
-      contracts: { address: string; functionName: string; args: [unknown] }[];
+      contracts: {
+        address: string;
+        abi: unknown;
+        functionName: string;
+        args: [unknown];
+      }[];
     }
   ) =>
     Promise.resolve(
-      contracts.map(({ address, functionName, args }) => ({
-        status: "success",
-        result:
-          functionName === "getTransactionIDsByAddress"
-            ? (escrows[address] ?? []).map((escrow) => escrow.id)
-            : details(address, args[0] as bigint),
-      }))
+      contracts.map(({ address, abi, functionName, args }) => {
+        if (functionName === "transactions") abiByContract[address] = abi;
+        return {
+          status: "success",
+          result:
+            functionName === "getTransactionIDsByAddress"
+              ? (escrows[address] ?? []).map((escrow) => escrow.id)
+              : details(address, args[0] as bigint),
+        };
+      })
     ),
 }));
 //Returns the MetaEvidence logs in the order of the ids asked for, as the hook expects.
@@ -129,6 +143,7 @@ const ids = (transactions: { id: bigint; arbitrableAddress: string }[]) =>
 describe("useTransactions terms", () => {
   beforeEach(() => {
     escrows = {};
+    abiByContract = {};
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -191,7 +206,8 @@ describe("useTransactions terms", () => {
     render(<TransactionCard transaction={data[0]} />, { wrapper: providers() });
     expect(screen.getByText("Couldn't load the title")).toBeTruthy();
     expect(screen.getByText("Couldn't load the description")).toBeTruthy();
-    expect(screen.getByText("Receiver: amount unknown")).toBeTruthy();
+    expect(screen.getByText("receiver")).toBeTruthy();
+    expect(screen.getByText("Couldn't load the amount")).toBeTruthy();
 
     expect(data[0].metaEvidence).toMatchObject({
       sender: OTHER,
@@ -239,13 +255,15 @@ describe("useTransactions terms", () => {
 
   //On main the token stayed undefined, or was the file's token.
   it.each([
-    ["has no token", undefined],
-    ["names another token", { ticker: "PNK", decimals: 18 }],
+    [ETH_NON_TECHNICAL, "has no token", undefined],
+    [ETH_NON_TECHNICAL, "names another token", { ticker: "PNK", decimals: 18 }],
+    [ETH_GENERAL, "has no token", undefined],
+    [ETH_GENERAL, "names another token", { ticker: "PNK", decimals: 18 }],
   ])(
-    "uses ETH with 18 decimals for an ETH escrow whose terms file %s",
-    async (_, token) => {
+    "uses ETH with 18 decimals on %s when the terms file %s",
+    async (contract, _, token) => {
       escrows = {
-        [ETH_NON_TECHNICAL]: [{ id: 1n, terms: { ...GOOD_TERMS, token } }],
+        [contract]: [{ id: 1n, terms: { ...GOOD_TERMS, token } }],
       };
       const { error, data } = await loadTransactions();
 
@@ -257,19 +275,38 @@ describe("useTransactions terms", () => {
     }
   );
 
+  //GOOD_TERMS has no token, as files from the old frontend for ETH escrows.
   it("lists escrows from every contract, newest interaction first", async () => {
     escrows = {
       [ETH_NON_TECHNICAL]: [{ id: 1n, terms: GOOD_TERMS }],
+      [ETH_GENERAL]: [{ id: 2n, terms: GOOD_TERMS }],
       [TOKEN_NON_TECHNICAL]: [
         { id: 3n, terms: { ...GOOD_TERMS, token: GOOD_TOKEN } },
+      ],
+      [TOKEN_GENERAL]: [
+        { id: 4n, terms: { ...GOOD_TERMS, token: GOOD_TOKEN } },
       ],
     };
     const { error, data } = await loadTransactions();
 
     expect(error).toBeNull();
     expect(ids(data)).toEqual([
+      [TOKEN_GENERAL, 4n],
       [TOKEN_NON_TECHNICAL, 3n],
+      [ETH_GENERAL, 2n],
       [ETH_NON_TECHNICAL, 1n],
     ]);
+    expect(data.map(({ metaEvidence }) => metaEvidence.token)).toEqual([
+      GOOD_TOKEN,
+      GOOD_TOKEN,
+      { ticker: "ETH", decimals: 18 },
+      { ticker: "ETH", decimals: 18 },
+    ]);
+    expect(abiByContract).toEqual({
+      [ETH_NON_TECHNICAL]: MULTIPLE_ARBITRABLE_TRANSACTION_ABI,
+      [ETH_GENERAL]: MULTIPLE_ARBITRABLE_TRANSACTION_ABI,
+      [TOKEN_NON_TECHNICAL]: MULTIPLE_ARBITRABLE_TOKEN_TRANSACTION_ABI,
+      [TOKEN_GENERAL]: MULTIPLE_ARBITRABLE_TOKEN_TRANSACTION_ABI,
+    });
   });
 });

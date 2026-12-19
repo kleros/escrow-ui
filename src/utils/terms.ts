@@ -4,7 +4,7 @@ export type ParsedTerms = Omit<Terms, "sender" | "receiver" | "token"> & {
   token?: TermsToken;
 };
 
-export const ETH_TOKEN: TermsToken = { ticker: "ETH", decimals: 18 };
+const ETH_TOKEN: TermsToken = { ticker: "ETH", decimals: 18 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { ThemeProvider } from "styled-components";
 import { describe, expect, it } from "vitest";
 import { theme } from "theme/theme";
@@ -24,6 +24,9 @@ const renderSummary = (props: {
     </ThemeProvider>
   );
 
+//The box under a label. The label names the field, so a box's note says only "Couldn't load".
+const box = (label: string) => screen.getByText(label).parentElement!;
+
 describe("Summary terms", () => {
   it("shows the original amount with its ticker", () => {
     renderSummary({ originalAmount: "1" });
@@ -33,7 +36,9 @@ describe("Summary terms", () => {
 
   it("says the amount couldn't be loaded", () => {
     renderSummary({});
-    expect(screen.getByText("Couldn't load the amount")).toBeTruthy();
+    expect(
+      within(box("Original amount")).getByText("Couldn't load")
+    ).toBeTruthy();
     expect(screen.queryByText(/undefined/)).toBeNull();
     expect(screen.getByText("0.5 ETH")).toBeTruthy();
   });
@@ -50,7 +55,9 @@ describe("Summary terms", () => {
   it("says the deadline couldn't be loaded", () => {
     renderSummary({ originalAmount: "1", deadlineBroken: true });
     expect(screen.getByText("Delivery deadline (UTC)")).toBeTruthy();
-    expect(screen.getByText("Couldn't load the deadline")).toBeTruthy();
+    expect(
+      within(box("Delivery deadline (UTC)")).getByText("Couldn't load")
+    ).toBeTruthy();
     expect(screen.queryByText("Invalid Date")).toBeNull();
   });
 

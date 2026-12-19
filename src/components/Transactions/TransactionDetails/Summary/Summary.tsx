@@ -39,7 +39,7 @@ export default function Summary({
         label="Original amount"
         text={
           originalAmount === undefined
-            ? "Couldn't load the amount"
+            ? "Couldn't load"
             : `${originalAmount} ${ticker}`
         }
         Icon={() => <></>}
@@ -68,9 +68,7 @@ export default function Summary({
         <StyledDisplaySmall
           label="Delivery deadline (UTC)"
           text={
-            deadline
-              ? formatDeadlineDate(new Date(deadline))
-              : "Couldn't load the deadline"
+            deadline ? formatDeadlineDate(new Date(deadline)) : "Couldn't load"
           }
           Icon={() => <></>}
         />

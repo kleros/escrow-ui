@@ -48,6 +48,7 @@ describe("TransactionCard terms", () => {
     expect(screen.getByText("Logo design")).toBeTruthy();
     expect(screen.getByText("Deliver the logo files.")).toBeTruthy();
     expect(screen.getByText("sender: 1 USDC")).toBeTruthy();
+    expect(screen.queryByText(/Couldn't load/)).toBeNull();
   });
 
   it("says the title couldn't be loaded", () => {
@@ -62,14 +63,16 @@ describe("TransactionCard terms", () => {
     expect(screen.getByText("Logo design")).toBeTruthy();
   });
 
-  it.each([
-    ["sender", "Sender: amount unknown"],
-    ["receiver", "Receiver: amount unknown"],
-  ])("tags a missing amount for the %s as %j", (userPartyLabel, expected) => {
-    renderCard({ amount: undefined }, userPartyLabel);
-    expect(screen.getByText(expected)).toBeTruthy();
-    expect(screen.queryByText(/undefined/)).toBeNull();
-  });
+  //The tag is too narrow for a note, so it shows only the party and the note goes in the card body.
+  it.each(["sender", "receiver"])(
+    "tags a missing amount for the %s with the party only and adds a note",
+    (userPartyLabel) => {
+      renderCard({ amount: undefined }, userPartyLabel);
+      expect(screen.getByText(userPartyLabel)).toBeTruthy();
+      expect(screen.getByText("Couldn't load the amount")).toBeTruthy();
+      expect(screen.queryByText(/undefined/)).toBeNull();
+    }
+  );
 
   it("shows every note when all text fields are missing", () => {
     renderCard({
@@ -79,7 +82,8 @@ describe("TransactionCard terms", () => {
     });
     expect(screen.getByText("Couldn't load the title")).toBeTruthy();
     expect(screen.getByText("Couldn't load the description")).toBeTruthy();
-    expect(screen.getByText("Sender: amount unknown")).toBeTruthy();
+    expect(screen.getByText("sender")).toBeTruthy();
+    expect(screen.getByText("Couldn't load the amount")).toBeTruthy();
     expect(screen.getByRole("link").getAttribute("href")).toBe(
       "/transaction/0xC25a0b9681ABF6F090AEd71a8c08fB564b41dab6/1"
     );
