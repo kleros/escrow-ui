@@ -13,8 +13,9 @@ const Container = styled.div`
 interface Props {
   //Undefined when the terms file lacks it or stores it with the wrong type.
   originalAmount?: string;
-  escrowAmount: string;
-  ticker: string;
+  //Both undefined when the escrow's token isn't known.
+  escrowAmount?: string;
+  ticker?: string;
   sender: string;
   receiver: string;
   deadline?: string;
@@ -33,21 +34,22 @@ export default function Summary({
   deadlineBroken = false,
   expiryTime,
 }: Props) {
+  const amountText = (amount?: string) =>
+    amount === undefined || ticker === undefined
+      ? "Couldn't load"
+      : `${amount} ${ticker}`;
+
   return (
     <Container>
       <StyledDisplaySmall
         label="Original amount"
-        text={
-          originalAmount === undefined
-            ? "Couldn't load"
-            : `${originalAmount} ${ticker}`
-        }
+        text={amountText(originalAmount)}
         Icon={() => <></>}
       />
 
       <StyledDisplaySmall
         label="Amount in escrow"
-        text={`${escrowAmount} ${ticker}`}
+        text={amountText(escrowAmount)}
         Icon={() => <></>}
       />
 

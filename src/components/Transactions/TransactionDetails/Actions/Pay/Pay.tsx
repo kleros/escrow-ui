@@ -26,6 +26,8 @@ interface Props {
   escrowAmount: string;
   ticker: string;
   decimals: number;
+  //The escrow is on an ETH contract
+  isNative: boolean;
   onlyFullPayment: boolean;
 }
 
@@ -35,6 +37,7 @@ export default function Pay({
   escrowAmount,
   ticker,
   decimals,
+  isNative,
   onlyFullPayment,
 }: Props) {
   const queryClient = useQueryClient();
@@ -82,7 +85,7 @@ export default function Pay({
     let hash;
 
     try {
-      if (ticker === "ETH") {
+      if (isNative) {
         const { data: nativeSimulationData } =
           await refetchNativeSimulateData();
 

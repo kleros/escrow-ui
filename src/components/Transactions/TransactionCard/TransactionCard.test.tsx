@@ -88,4 +88,12 @@ describe("TransactionCard terms", () => {
       "/transaction/0xC25a0b9681ABF6F090AEd71a8c08fB564b41dab6/1"
     );
   });
+
+  //The token's symbol is read from the token. Without it, the amount has no unit.
+  it("tags an amount whose token isn't known with the party only and adds a note", () => {
+    renderCard({ token: undefined });
+    expect(screen.getByText("sender")).toBeTruthy();
+    expect(screen.getByText("Couldn't load the amount")).toBeTruthy();
+    expect(screen.queryByText(/undefined/)).toBeNull();
+  });
 });

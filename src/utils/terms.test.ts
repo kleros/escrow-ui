@@ -14,8 +14,8 @@ const DUE_DATE = "Due Date (Local Time)";
 const parse = (json: string) => parseTerms(JSON.parse(json));
 const parseWith = (fields: Record<string, unknown>) =>
   parseTerms({ title: "Logo design", ...fields });
-const tokenTerms = (token: unknown) =>
-  toTerms({ title: "Logo design", token }, SENDER, RECEIVER, false);
+const ETH = { ticker: "ETH", decimals: 18 };
+const USDC = { ticker: "USDC", decimals: 6 };
 
 //Two mainnet terms files: their fields and values, with some fields the app ignores left out and the descriptions shortened.
 //Escrow 1 on the ETH non-technical contract, made by the old frontend: no token, no extraData.
@@ -31,7 +31,7 @@ const OLD_FRONTEND_ETH_TERMS = {
   timeout: 2743624,
   arbitrator: "0x988b3a538b618c7a603e1c11ab82cd16dbe28069",
 };
-//Escrow 0 on the token non-technical contract: decimals stored as a string.
+//Escrow 0 on the token non-technical contract, which holds PNK.
 const TOKEN_TERMS = {
   subCategory: "Cryptocurrency Transaction",
   arbitrableAddress: "0xC25a0b9681ABF6F090AEd71a8c08fB564b41dab6",
@@ -71,7 +71,7 @@ describe("parseTerms", () => {
     expect(parseTerms(content)).toBeNull();
   });
 
-  it("keeps every field of a well-formed file", () => {
+  it("keeps the fields of a well-formed file, but not its token", () => {
     expect(
       parse(
         JSON.stringify({
@@ -93,7 +93,6 @@ describe("parseTerms", () => {
       fileURIBroken: false,
       dueDate: "2026-01-15T10:00:00.000Z",
       dueDateBroken: false,
-      token: { ticker: "PNK", decimals: 18 },
     });
   });
 
@@ -107,7 +106,6 @@ describe("parseTerms", () => {
       fileURIBroken: false,
       dueDate: undefined,
       dueDateBroken: false,
-      token: undefined,
     });
   });
 
@@ -236,8 +234,8 @@ describe("parseTerms", () => {
 describe("toTerms", () => {
   it("returns null when the file is not an object", () => {
     for (const content of [null, undefined, "x", 1, true, []]) {
-      expect(toTerms(content, SENDER, RECEIVER, true)).toBeNull();
-      expect(toTerms(content, SENDER, RECEIVER, false)).toBeNull();
+      expect(toTerms(content, SENDER, RECEIVER, ETH)).toBeNull();
+      expect(toTerms(content, SENDER, RECEIVER, undefined)).toBeNull();
     }
   });
 
@@ -247,123 +245,82 @@ describe("toTerms", () => {
         { sender: "0xdead", receiver: { a: 1 }, title: "Logo design" },
         SENDER,
         RECEIVER,
-        true
+        ETH
       )
     ).toMatchObject({ sender: SENDER, receiver: RECEIVER });
   });
 
-  describe("ETH contract", () => {
-    it.each([
-      [undefined],
-      [null],
-      ["PNK"],
-      [{ ticker: "PNK", decimals: 6 }],
-      [{ ticker: "", decimals: "x" }],
-    ])("uses ETH with 18 decimals when the file's token is %j", (token) => {
-      expect(
-        toTerms({ title: "Logo design", token }, SENDER, RECEIVER, true)?.token
-      ).toEqual({ ticker: "ETH", decimals: 18 });
-    });
+  //The token comes from the contract, so a wrong or missing token in the file can't change it or hide the escrow.
+  it.each([
+    [undefined],
+    [null],
+    ["PNK"],
+    [{ ticker: "PNK", decimals: 6 }],
+    [{ ticker: "", decimals: "x" }],
+    [[]],
+  ])("uses the contract's token when the file's token is %j", (token) => {
+    expect(
+      toTerms({ title: "Logo design", token }, SENDER, RECEIVER, USDC)
+    ).toMatchObject({ title: "Logo design", token: USDC });
+  });
 
-    it("reads an old-frontend file with no token", () => {
-      expect(toTerms(OLD_FRONTEND_ETH_TERMS, SENDER, RECEIVER, true)).toEqual({
-        sender: SENDER,
-        receiver: RECEIVER,
-        token: { ticker: "ETH", decimals: 18 },
-        title: "Kleros Whale Juror Service : Mr A on case 72",
-        description: "Ethereum address 0xbC61...c175 should receive 0.05 ETH.",
-        subCategory: "General",
-        amount: "0.05",
-        fileURI: undefined,
-        fileURIBroken: false,
-        dueDate: undefined,
-        dueDateBroken: false,
-      });
+  it("keeps the escrow without a token when the token isn't known", () => {
+    expect(
+      toTerms(
+        { title: "Logo design", amount: "1", token: USDC },
+        SENDER,
+        RECEIVER,
+        undefined
+      )
+    ).toMatchObject({ title: "Logo design", amount: "1", token: undefined });
+  });
+
+  it("reads an old-frontend ETH file with no token", () => {
+    expect(toTerms(OLD_FRONTEND_ETH_TERMS, SENDER, RECEIVER, ETH)).toEqual({
+      sender: SENDER,
+      receiver: RECEIVER,
+      token: ETH,
+      title: "Kleros Whale Juror Service : Mr A on case 72",
+      description: "Ethereum address 0xbC61...c175 should receive 0.05 ETH.",
+      subCategory: "General",
+      amount: "0.05",
+      fileURI: undefined,
+      fileURIBroken: false,
+      dueDate: undefined,
+      dueDateBroken: false,
     });
   });
 
-  describe("token contract", () => {
-    it("reads a file whose decimals are a string", () => {
-      expect(toTerms(TOKEN_TERMS, SENDER, RECEIVER, false)).toEqual({
-        sender: SENDER,
-        receiver: RECEIVER,
-        token: { ticker: "PNK", decimals: 18 },
-        title: "Test PNK Mainnet",
-        description:
-          "Bitcoin address my-bitcoin-address should receive .0001 BTC.",
-        subCategory: "Cryptocurrency Transaction",
-        amount: "10",
-        fileURI: undefined,
-        fileURIBroken: false,
-        dueDate: "2019-08-07T14:00:00.000Z",
-        dueDateBroken: false,
-      });
+  it("reads a token file", () => {
+    expect(
+      toTerms(TOKEN_TERMS, SENDER, RECEIVER, { ticker: "PNK", decimals: 18 })
+    ).toEqual({
+      sender: SENDER,
+      receiver: RECEIVER,
+      token: { ticker: "PNK", decimals: 18 },
+      title: "Test PNK Mainnet",
+      description:
+        "Bitcoin address my-bitcoin-address should receive .0001 BTC.",
+      subCategory: "Cryptocurrency Transaction",
+      amount: "10",
+      fileURI: undefined,
+      fileURIBroken: false,
+      dueDate: "2019-08-07T14:00:00.000Z",
+      dueDateBroken: false,
     });
-
-    it.each([
-      [18, 18],
-      ["6", 6],
-      ["18", 18],
-      [0, 0],
-      ["0", 0],
-      [255, 255],
-      ["255", 255],
-      ["018", 18],
-    ])("accepts decimals %j as %j", (decimals, expected) => {
-      expect(tokenTerms({ ticker: "USDC", decimals })?.token).toEqual({
-        ticker: "USDC",
-        decimals: expected,
-      });
-    });
-
-    //The escrow's amounts can't be shown without the token, so it is hidden.
-    it.each([
-      ["6.5"],
-      [-1],
-      ["-1"],
-      [256],
-      ["256"],
-      ["abc"],
-      [""],
-      [" 6"],
-      ["1e1"],
-      ["0018"],
-      [1.5],
-      [null],
-      [undefined],
-      [true],
-      [{}],
-      [[6]],
-    ])("hides the escrow when decimals are %j", (decimals) => {
-      expect(tokenTerms({ ticker: "USDC", decimals })).toBeNull();
-    });
-
-    it.each([[""], [undefined], [null], [1], [{}], [["USDC"]]])(
-      "hides the escrow when the ticker is %j",
-      (ticker) => {
-        expect(tokenTerms({ ticker, decimals: 6 })).toBeNull();
-      }
-    );
-
-    it.each([[undefined], [null], ["USDC"], [1], [[]], [{}]])(
-      "hides the escrow when the token is %j",
-      (token) => {
-        expect(tokenTerms(token)).toBeNull();
-      }
-    );
   });
 });
 
 //The create flow writes the terms file with buildMetaEvidence. Every new escrow must read back in full.
 describe("buildMetaEvidence -> toTerms", () => {
-  const USDC: EscrowToken = {
+  const USDC_TOKEN: EscrowToken = {
     name: "USD Coin",
     ticker: "USDC",
     address: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
     logo: "usdc.png",
     decimals: 6,
   };
-  const ETH: EscrowToken = {
+  const ETH_TOKEN: EscrowToken = {
     name: "Ether",
     ticker: "ETH",
     address: "0x0000000000000000000000000000000000000000",
@@ -371,10 +328,10 @@ describe("buildMetaEvidence -> toTerms", () => {
     decimals: 18,
   };
   //Stored as JSON on IPFS and read back with ipfsFetch.
+  //The contract's token is the one the escrow was created with.
   const roundTrip = (
     token: EscrowToken,
     arbitrableAddress: string,
-    isEthContract: boolean,
     agreementFileURI?: string
   ) =>
     toTerms(
@@ -397,7 +354,7 @@ describe("buildMetaEvidence -> toTerms", () => {
       ),
       SENDER,
       RECEIVER,
-      isEthContract
+      { ticker: token.ticker, decimals: token.decimals }
     );
   const fields = {
     sender: SENDER,
@@ -414,9 +371,8 @@ describe("buildMetaEvidence -> toTerms", () => {
   it("reads an ETH escrow with an attached file", () => {
     expect(
       roundTrip(
-        ETH,
+        ETH_TOKEN,
         "0x0d67440946949fe293b45c52efd8a9b3d51e2522",
-        true,
         FILE_URI
       )
     ).toEqual({
@@ -428,7 +384,7 @@ describe("buildMetaEvidence -> toTerms", () => {
 
   it("reads a token escrow with no attached file", () => {
     expect(
-      roundTrip(USDC, "0xBCf0d1AD453728F75e9cFD4358ED187598A45e6c", false)
+      roundTrip(USDC_TOKEN, "0xBCf0d1AD453728F75e9cFD4358ED187598A45e6c")
     ).toEqual({
       ...fields,
       token: { ticker: "USDC", decimals: 6 },

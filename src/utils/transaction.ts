@@ -13,6 +13,7 @@ import { formatUnits } from "viem";
 import { addressToShortString, getBlockExplorerLink } from "./common";
 import { type FormattedTransactionStatus } from "model/Transaction";
 import type { Evidence } from "model/Evidence";
+import type { TermsToken } from "model/Terms";
 import { DisputeRuling } from "model/Dispute";
 import { TimelineEventVariant } from "model/TimelineEvent";
 
@@ -44,8 +45,8 @@ export function formatTimelineEvents(
   blockTimestamps: bigint[],
   receiver: string,
   sender: string,
-  ticker: string,
-  decimals: number,
+  //Undefined when the escrow's token isn't known, so payment amounts can't be shown
+  token: TermsToken | undefined,
   chainId: number
 ) {
   return timelineEvents.map((event, index) => {
@@ -66,12 +67,11 @@ export function formatTimelineEvents(
         };
       case paymentEvent.name:
         return {
-          title: `${formatUnits(
-            event.args._amount as bigint,
-            decimals
-          )} ${ticker} paid by ${addressToShortString(
-            event.args._party as string
-          )}`,
+          title: `${
+            token
+              ? `${formatUnits(event.args._amount as bigint, token.decimals)} ${token.ticker}`
+              : "Couldn't load the amount"
+          } paid by ${addressToShortString(event.args._party as string)}`,
           date: new Date(
             parseInt(blockTimestamps[index].toString()) * 1000
           ).toLocaleDateString("en-US", {

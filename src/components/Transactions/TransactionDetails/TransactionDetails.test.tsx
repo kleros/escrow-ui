@@ -28,7 +28,8 @@ vi.mock("hooks/useTransactionDetails", () => ({
     data: {
       formattedStatus: "Pending",
       metaEvidence: terms,
-      amountInEscrow: "0.5",
+      //As in the app: the amount in escrow needs the token's decimals, so it is unknown when the token is.
+      amountInEscrow: terms.token ? "0.5" : undefined,
       expiryTimestamp: Date.parse("2026-02-01T12:00:00.000Z") / 1000,
       timeline: [
         {
@@ -150,4 +151,22 @@ describe("TransactionDetails terms", () => {
       expect(screen.getByText("0.5 ETH")).toBeTruthy();
     }
   );
+
+  //Both amounts are in the token's units, so neither can be shown without it. The other fields still show.
+  it("says both amounts couldn't load when the token isn't known", () => {
+    renderDetails(undefined, { ...GOOD_TERMS, token: undefined });
+    const notes = screen.getAllByText(/Couldn't load/);
+    expect(notes.map((element) => element.textContent)).toEqual([
+      "Couldn't load",
+      "Couldn't load",
+    ]);
+    expect(
+      screen.getByText("Original amount").parentElement!.contains(notes[0])
+    ).toBe(true);
+    expect(
+      screen.getByText("Amount in escrow").parentElement!.contains(notes[1])
+    ).toBe(true);
+    expect(screen.getByRole("heading", { name: "Logo design" })).toBeTruthy();
+    expect(screen.queryByText(/undefined/)).toBeNull();
+  });
 });

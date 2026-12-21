@@ -9,8 +9,9 @@ export interface Terms {
   //Always from the contract: the file may name other addresses, or none.
   sender: string;
   receiver: string;
-  //ETH for the ETH escrow contracts; for the token escrow contracts, the token the file names.
-  token: TermsToken;
+  //Always from the contract: ETH for the ETH escrow contracts; for the token escrow contracts, the symbol and decimals
+  //the escrow's token reports. Undefined when that token doesn't report them in the standard way.
+  token?: TermsToken;
   title?: string;
   description?: string;
   //The escrow type, e.g. "General Service".
