@@ -1,10 +1,6 @@
 import type { Terms, TermsToken } from "model/Terms";
 
-export type ParsedTerms = Omit<Terms, "sender" | "receiver" | "token"> & {
-  token?: TermsToken;
-};
-
-const ETH_TOKEN: TermsToken = { ticker: "ETH", decimals: 18 };
+export type ParsedTerms = Omit<Terms, "sender" | "receiver" | "token">;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -19,28 +15,6 @@ const text = (value: unknown) =>
     : typeof value === "string"
       ? value
       : undefined;
-
-//Real token terms store decimals as a number (18) or as a digits-only string ("6").
-//Anything else, or a value no ERC-20 token can have, is not usable.
-const parseDecimals = (value: unknown) => {
-  const decimals =
-    typeof value === "string" && /^\d{1,3}$/.test(value)
-      ? Number(value)
-      : value;
-  return typeof decimals === "number" &&
-    Number.isInteger(decimals) &&
-    decimals >= 0 &&
-    decimals <= 255
-    ? decimals
-    : undefined;
-};
-
-const parseToken = (value: unknown): TermsToken | undefined => {
-  if (!isRecord(value)) return undefined;
-  const ticker = typeof value.ticker === "string" ? value.ticker : undefined;
-  const decimals = parseDecimals(value.decimals);
-  return ticker && decimals !== undefined ? { ticker, decimals } : undefined;
-};
 
 /**
  * Reads a terms (MetaEvidence) file. Returns null if it is not a JSON object.
@@ -64,27 +38,22 @@ export function parseTerms(content: unknown): ParsedTerms | null {
     fileURIBroken: !isAbsent(fileURI) && typeof fileURI !== "string",
     dueDate: isValidDueDate ? dueDate : undefined,
     dueDateBroken: !isAbsent(dueDate) && !isValidDueDate,
-    token: parseToken(content.token),
   };
 }
 
 /**
- * Builds the terms the app shows for one escrow, from its terms file and its parties on the contract.
- * Returns null when the escrow can't be shown, as before: the file is not a JSON object, or it is a token escrow
- * whose file has no usable token, so its amounts can't be shown.
+ * Builds the terms the app shows for one escrow, from its terms file and the escrow's data on the contract.
+ * Returns null when the file is not a JSON object, so the escrow can't be shown.
+ * The token is the one the contract holds; any token the file names is ignored.
  */
 export function toTerms(
   content: unknown,
   sender: string,
   receiver: string,
-  isEthContract: boolean
+  token: TermsToken | undefined
 ): Terms | null {
   const terms = parseTerms(content);
   if (!terms) return null;
-
-  //An ETH escrow contract only holds ETH, whatever token the file names.
-  const token = isEthContract ? ETH_TOKEN : terms.token;
-  if (!token) return null;
 
   return { ...terms, sender, receiver, token };
 }

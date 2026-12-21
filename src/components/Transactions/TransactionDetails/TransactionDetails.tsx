@@ -177,7 +177,7 @@ export default function TransactionDetails({ id, contractAddress }: Props) {
       <Summary
         originalAmount={transaction.metaEvidence.amount}
         escrowAmount={transaction.amountInEscrow}
-        ticker={transaction.metaEvidence.token.ticker}
+        ticker={transaction.metaEvidence.token?.ticker}
         sender={transaction.metaEvidence.sender}
         receiver={transaction.metaEvidence.receiver}
         deadline={transaction.metaEvidence.dueDate}

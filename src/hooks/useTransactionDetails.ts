@@ -1,10 +1,11 @@
 import { useAccount, useClient } from "wagmi";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getLogs, readContract } from "viem/actions";
 import { formatUnits, type Client } from "viem";
 import { ipfsFetch } from "utils/ipfs";
 import type { Terms } from "model/Terms";
 import { toTerms } from "utils/terms";
+import { ETH_TERMS_TOKEN, fetchToken } from "utils/token";
 import {
   NO_TIMEOUT_VALUE_OLD_FRONTEND,
   TransactionStatus,
@@ -271,7 +272,7 @@ function mapToTransaction(
   status: number,
   lastInteraction: number,
   timeout: number,
-  amountInEscrow: string,
+  amount: bigint,
   blockExplorerLink: string,
   timelineEvents: TimelineEvent[]
 ): Transaction {
@@ -305,12 +306,15 @@ function mapToTransaction(
     disputeInfo: disputeInfo,
     metaEvidence: metaEvidence,
     status: status,
+    //The raw amount, so a paid-out escrow shows as completed even when its token isn't known
     formattedStatus: mapTransactionStatus(
       TransactionStatus[status],
-      amountInEscrow
+      amount.toString()
     ),
     lastInteraction: lastInteraction,
-    amountInEscrow: amountInEscrow,
+    amountInEscrow: metaEvidence.token
+      ? formatUnits(amount, metaEvidence.token.decimals)
+      : undefined,
     blockExplorerLink: blockExplorerLink,
     timeline: timelineEvents,
     isLegacyTimeout: isLegacyTimeout,
@@ -333,6 +337,7 @@ interface Props {
  */
 export function useTransactionDetails({ id, contractAddress }: Props) {
   const client = useClient();
+  const queryClient = useQueryClient();
   const { chainId } = useAccount();
 
   return useQuery<Transaction | undefined>({
@@ -366,37 +371,41 @@ export function useTransactionDetails({ id, contractAddress }: Props) {
         (log) => log.eventName === evidenceEvent.name
       );
 
-      const [disputeInfo, termsContent, evidenceContent, blockTimestamps] =
-        await Promise.all([
-          hasDispute
-            ? fetchDisputeInfo(
-                client,
-                disputeId as bigint,
-                arbitrationInfo.arbitratorAddress,
-                arbitrationInfo.arbitratorExtraData
-              )
-            : Promise.resolve(undefined),
-          fetchMetaEvidenceContent(metaEvidenceLog),
-          fetchEvidenceContent(evidenceLogs),
-          fetchBlockTimestamps(
-            client,
-            timelineEventsLogs.map((log) => log.blockNumber)
-          ),
-        ]);
+      const [
+        disputeInfo,
+        termsContent,
+        evidenceContent,
+        blockTimestamps,
+        token,
+      ] = await Promise.all([
+        hasDispute
+          ? fetchDisputeInfo(
+              client,
+              disputeId as bigint,
+              arbitrationInfo.arbitratorAddress,
+              arbitrationInfo.arbitratorExtraData
+            )
+          : Promise.resolve(undefined),
+        fetchMetaEvidenceContent(metaEvidenceLog),
+        fetchEvidenceContent(evidenceLogs),
+        fetchBlockTimestamps(
+          client,
+          timelineEventsLogs.map((log) => log.blockNumber)
+        ),
+        //The token contracts store the escrow's token after the amount
+        isEthContract(contractAddress)
+          ? ETH_TERMS_TOKEN
+          : fetchToken(queryClient, client, details[3] as `0x${string}`),
+      ]);
 
-      //See useTransactions.ts for why the sender and receiver come from the contract
+      //See useTransactions.ts for why the sender, receiver and token come from the contract
       const metaEvidence = toTerms(
         termsContent,
         details[0] as string,
         details[1] as string,
-        isEthContract(contractAddress)
+        token
       );
       if (!metaEvidence) return undefined;
-
-      const amountInEscrow = formatUnits(
-        details[2],
-        metaEvidence.token.decimals
-      );
 
       const blockExplorerLink = getBlockExplorerLink(
         metaEvidenceLog.transactionHash,
@@ -410,8 +419,7 @@ export function useTransactionDetails({ id, contractAddress }: Props) {
         blockTimestamps,
         metaEvidence.receiver,
         metaEvidence.sender,
-        metaEvidence.token.ticker,
-        metaEvidence.token.decimals,
+        metaEvidence.token,
         chainId ?? 1
       );
 
@@ -427,7 +435,7 @@ export function useTransactionDetails({ id, contractAddress }: Props) {
         Number(details[details.length - 2]), //last interaction
         //The contract's timeout is the one it enforces. It matched the terms' timeout on every mainnet escrow checked.
         Number(details[details.length - 6]), //timeout
-        amountInEscrow,
+        details[2], //amount in escrow
         blockExplorerLink,
         timelineEvents
       );

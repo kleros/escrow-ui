@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Hex } from "viem";
+import { mainnet } from "viem/chains";
+import { REVERTS, tokenCall, type TokenAnswers } from "../test/tokenCall";
 import { useTransactionDetails } from "./useTransactionDetails";
 
 const SENDER = "0x1111111111111111111111111111111111111111";
@@ -32,9 +35,14 @@ let fetchEvidenceJson: () => Promise<unknown>;
 const FAILS_TO_LOAD = Symbol("fails to load");
 let termsContent: unknown;
 let contractTimeout: bigint;
+//The amount the token contract holds for the escrow, in token units.
+let tokenAmount: bigint;
+//How the escrow's token (USDC) answers symbol() and decimals(), and the token reads made, as "address.function".
+let tokenAnswers: TokenAnswers;
+let tokenReads: string[];
 
 vi.mock("wagmi", () => ({
-  useClient: () => ({}),
+  useClient: () => ({ chain: mainnet }),
   useAccount: () => ({ chainId: 1 }),
 }));
 
@@ -49,6 +57,9 @@ vi.mock("utils/ipfs", () => ({
 
 //One escrow with no dispute: created in block 1, then one Evidence event from the sender in block 2.
 vi.mock("viem/actions", () => ({
+  //The token read: one Multicall3 aggregate3 call per token.
+  call: (_: unknown, { data }: { data: Hex }) =>
+    tokenCall({ [USDC]: tokenAnswers }, tokenReads, data),
   readContract: (
     _: unknown,
     { functionName, address }: { functionName: string; address: string }
@@ -60,7 +71,7 @@ vi.mock("viem/actions", () => ({
           return Promise.resolve([
             SENDER,
             RECEIVER,
-            2500000n,
+            tokenAmount,
             USDC,
             contractTimeout,
             0n,
@@ -120,6 +131,9 @@ vi.mock("viem/actions", () => ({
 beforeEach(() => {
   termsContent = GOOD_TERMS;
   contractTimeout = 100n;
+  tokenAmount = 2500000n;
+  tokenAnswers = { symbol: () => "USDC", decimals: () => 6 };
+  tokenReads = [];
   fetchEvidenceJson = () => Promise.resolve({ name: "Note" });
 });
 
@@ -292,6 +306,7 @@ describe("useTransactionDetails terms", () => {
 
     expect(data?.metaEvidence.token).toEqual({ ticker: "ETH", decimals: 18 });
     expect(data?.amountInEscrow).toBe("1");
+    expect(tokenReads).toEqual([]);
   });
 
   it("takes the timeout from the contract, not the file", async () => {
@@ -357,15 +372,37 @@ describe("useTransactionDetails terms", () => {
   );
 
   describe("on a token contract", () => {
-    it("formats the amounts with the file's decimals, given as a string", async () => {
+    //The file names another token, with other decimals. The contract's token is read instead.
+    it("shows the token the contract holds, not the one the file names", async () => {
       termsContent = {
         ...GOOD_TERMS,
-        token: { ticker: "USDC", decimals: "6" },
+        token: {
+          ticker: "FAKE",
+          decimals: 0,
+          address: "0x4444444444444444444444444444444444444444",
+        },
       };
       const { error, data } = await loadTransaction(TOKEN_CONTRACT);
 
       expect(error).toBeNull();
       expect(data?.metaEvidence.token).toEqual({ ticker: "USDC", decimals: 6 });
+      expect(data?.amountInEscrow).toBe("2.5");
+      expect(tokenReads.sort()).toEqual([`${USDC}.decimals`, `${USDC}.symbol`]);
+    });
+
+    it.each([
+      ["has no token", undefined],
+      ["has decimals 6.5", { ticker: "USDC", decimals: "6.5" }],
+      ["has an empty ticker", { ticker: "", decimals: 6 }],
+    ])("shows the escrow when the terms file %s", async (_, token) => {
+      termsContent = { ...GOOD_TERMS, token };
+      const { error, data } = await loadTransaction(TOKEN_CONTRACT);
+
+      expect(error).toBeNull();
+      expect(data?.metaEvidence).toMatchObject({
+        title: "Logo design",
+        token: { ticker: "USDC", decimals: 6 },
+      });
       expect(data?.amountInEscrow).toBe("2.5");
     });
 
@@ -379,24 +416,42 @@ describe("useTransactionDetails terms", () => {
       expect(data?.expiryTimestamp).toBe(LAST_INTERACTION + 5000);
     });
 
-    //Its amounts can't be shown without the token.
-    it.each([
-      ["has no token", undefined],
-      ["has decimals 6.5", { ticker: "USDC", decimals: "6.5" }],
-      ["has an empty ticker", { ticker: "", decimals: 6 }],
-    ])(
-      "finds no escrow when the terms file %s, as when it fails to load",
-      async (_, token) => {
-        vi.spyOn(console, "error").mockImplementation(() => {});
-        termsContent = FAILS_TO_LOAD;
-        const failedToLoad = await loadTransaction(TOKEN_CONTRACT);
-        termsContent = { ...GOOD_TERMS, token };
-        const unusable = await loadTransaction(TOKEN_CONTRACT);
+    //The page says it couldn't load the amounts, and Pay and Reimburse are hidden; the rest still shows.
+    it.each(["symbol", "decimals"] as const)(
+      "leaves the token and amount unknown when %s() reverts",
+      async (functionName) => {
+        tokenAnswers[functionName] = () => REVERTS;
+        const { error, data } = await loadTransaction(TOKEN_CONTRACT);
 
-        expect(failedToLoad.error?.message).toMatch(/data is undefined$/);
-        expect(unusable.data).toBeUndefined();
-        expect(unusable.error?.message).toBe(failedToLoad.error?.message);
+        expect(error).toBeNull();
+        expect(data?.metaEvidence).toMatchObject({
+          title: "Logo design",
+          amount: "1",
+        });
+        expect(data?.metaEvidence.token).toBeUndefined();
+        expect(data?.amountInEscrow).toBeUndefined();
+        expect(data?.formattedStatus).toBe("Pending");
       }
     );
+
+    it("shows a paid-out escrow as completed when the token is unknown", async () => {
+      tokenAnswers.symbol = () => REVERTS;
+      tokenAmount = 0n;
+      const { data } = await loadTransaction(TOKEN_CONTRACT);
+
+      expect(data?.metaEvidence.token).toBeUndefined();
+      expect(data?.formattedStatus).toBe("Completed");
+    });
+
+    //Like any other read on this page, so react-query retries it instead of showing the token as unknown.
+    it("fails the page when the token read fails", async () => {
+      tokenAnswers.symbol = () => {
+        throw new Error("fetch failed");
+      };
+      const { error, data } = await loadTransaction(TOKEN_CONTRACT);
+
+      expect(error?.message).toBe("fetch failed");
+      expect(data).toBeUndefined();
+    });
   });
 });

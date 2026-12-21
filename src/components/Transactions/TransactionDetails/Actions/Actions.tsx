@@ -9,6 +9,7 @@ import RaiseDispute from "./RaiseDispute/RaiseDispute";
 import Withdraw from "./Withdraw/Withdraw";
 import OngoingDisputeInfo from "./OngoingDisputeInfo/OngoingDisputeInfo";
 import { DisputeStatus } from "model/Dispute";
+import { isEthContract } from "utils/common";
 
 const Container = styled.div`
   display: flex;
@@ -35,6 +36,15 @@ interface Props {
 export default function Actions({ transaction, isBuyer }: Props) {
   //For actions that do not have their own modal to show an error
   const [isActionError, setIsActionError] = useState<boolean>(false);
+
+  //Which contract the escrow is on, not the token's symbol: on the token contracts, any token can report "ETH".
+  const isNative = isEthContract(
+    transaction.arbitrableAddress as `0x${string}`
+  );
+  //Pay and Reimburse turn the amount typed into token units, so they need the token's decimals.
+  //They are hidden when the token isn't known; the token and the amount in escrow are undefined together.
+  const { token } = transaction.metaEvidence;
+  const escrowAmount = transaction.amountInEscrow;
 
   const currentTime = Date.now() / 1000;
   const isInBufferPeriod =
@@ -100,24 +110,26 @@ export default function Actions({ transaction, isBuyer }: Props) {
       {isActionError && <ErrorAlert />}
 
       <ActionsContainer>
-        {showPayButton && (
+        {showPayButton && token && escrowAmount !== undefined && (
           <Pay
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
-            escrowAmount={transaction.amountInEscrow}
-            ticker={transaction.metaEvidence.token.ticker}
-            decimals={transaction.metaEvidence.token.decimals}
+            escrowAmount={escrowAmount}
+            ticker={token.ticker}
+            decimals={token.decimals}
+            isNative={isNative}
             onlyFullPayment={onlyFullPayment}
           />
         )}
 
-        {showReimburseButton && (
+        {showReimburseButton && token && escrowAmount !== undefined && (
           <Reimburse
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
-            escrowAmount={transaction.amountInEscrow}
-            ticker={transaction.metaEvidence.token.ticker}
-            decimals={transaction.metaEvidence.token.decimals}
+            escrowAmount={escrowAmount}
+            ticker={token.ticker}
+            decimals={token.decimals}
+            isNative={isNative}
           />
         )}
 
@@ -125,7 +137,7 @@ export default function Actions({ transaction, isBuyer }: Props) {
           <Execute
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
-            isNative={transaction.metaEvidence.token.ticker === "ETH"}
+            isNative={isNative}
             setIsExecuteError={setIsActionError}
           />
         )}
@@ -135,7 +147,7 @@ export default function Actions({ transaction, isBuyer }: Props) {
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
             arbitrationCost={transaction.arbitrationInfo.arbitrationCost}
-            isNative={transaction.metaEvidence.token.ticker === "ETH"}
+            isNative={isNative}
             isBuyer={isBuyer}
             hasToDepositFee={showDepositArbitrationFeeButton}
             depositFeeDeadline={depositFeeDeadline}
@@ -146,7 +158,7 @@ export default function Actions({ transaction, isBuyer }: Props) {
           <Withdraw
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
-            isNative={transaction.metaEvidence.token.ticker === "ETH"}
+            isNative={isNative}
             isBuyer={isBuyer}
             depositFeeDeadline={depositFeeDeadline}
             setIsWithdrawError={setIsActionError}
@@ -157,7 +169,7 @@ export default function Actions({ transaction, isBuyer }: Props) {
           <OngoingDisputeInfo
             transactionId={transaction.id}
             contractAddress={transaction.arbitrableAddress}
-            isNative={transaction.metaEvidence.token.ticker === "ETH"}
+            isNative={isNative}
             disputeId={transaction.disputeId}
             disputeInfo={transaction.disputeInfo}
             isBuyer={isBuyer}

@@ -4,15 +4,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { ThemeProvider } from "styled-components";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Hex } from "viem";
+import { mainnet } from "viem/chains";
 import { theme } from "theme/theme";
 import { MULTIPLE_ARBITRABLE_TRANSACTION_ABI } from "config/contracts/abi/multipleArbitrableTransaction";
 import { MULTIPLE_ARBITRABLE_TOKEN_TRANSACTION_ABI } from "config/contracts/abi/mutlipleArbitrableTokenTransaction";
 import TransactionCard from "components/Transactions/TransactionCard/TransactionCard";
 import { useTransactions } from "./useTransactions";
+import { REVERTS, tokenCall, type TokenAnswers } from "../test/tokenCall";
 
 const ME = "0x2222222222222222222222222222222222222222";
 const OTHER = "0x1111111111111111111111111111111111111111";
 const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
+const PNK = "0x93ED3FBe21207Ec2E8f2d3c3de6e058Cb73Bc04d";
 const CID = "QmT78zSuBmuS4z925WZfrqQ1qHaJ56DQaTfyMUF7F8ff5o";
 //Mainnet, in the order the hook reads them: two ETH contracts, then two token contracts.
 const ETH_NON_TECHNICAL = "0xE2Dd8CCe2c33a04215074ADb4B5820B765d8Ed9D";
@@ -33,11 +37,15 @@ const GOOD_TERMS = {
 };
 const GOOD_TOKEN = { ticker: "USDC", decimals: 6 };
 
-//The connected wallet's escrows: per contract, each escrow's terms file and whether it loads.
-type Escrow = { id: bigint; terms: unknown; loads?: boolean };
+//The connected wallet's escrows: per contract, each escrow's terms file, whether it loads,
+//and on the token contracts the token the escrow holds (USDC by default).
+type Escrow = { id: bigint; terms: unknown; loads?: boolean; token?: string };
 let escrows: Record<string, Escrow[]>;
 //The ABI each contract's transactions() rows were read with.
 let abiByContract: Record<string, unknown>;
+//How each token answers symbol() and decimals(), and the token reads made, as "address.function".
+let tokens: Record<string, TokenAnswers>;
+let tokenReads: string[];
 
 const termsUri = (contract: string, id: bigint) =>
   `/ipfs/${CID}/${contract}-${id}.json`;
@@ -45,14 +53,15 @@ const termsUri = (contract: string, id: bigint) =>
 //The escrow's row from transactions(id). The token contracts add the token at index 3.
 const details = (contract: string, id: bigint) => {
   const tail = [100n, 0n, 0n, 0n, 1700000000n + id, 0];
+  const token = escrows[contract]?.find((escrow) => escrow.id === id)?.token;
   return CONTRACTS.indexOf(contract) < 2
     ? [OTHER, ME, 10n ** 18n, ...tail]
-    : [OTHER, ME, 10n ** 6n, USDC, ...tail];
+    : [OTHER, ME, 10n ** 6n, token ?? USDC, ...tail];
 };
 
 vi.mock("config/reown", () => ({ wagmiConfig: {} }));
 vi.mock("wagmi", () => ({
-  useClient: () => ({}),
+  useClient: () => ({ chain: mainnet }),
   useAccount: () => ({ address: ME, chain: { id: 1 } }),
 }));
 vi.mock("wagmi/actions", () => ({
@@ -71,19 +80,26 @@ vi.mock("wagmi/actions", () => ({
   ) =>
     Promise.resolve(
       contracts.map(({ address, abi, functionName, args }) => {
-        if (functionName === "transactions") abiByContract[address] = abi;
+        if (functionName === "getTransactionIDsByAddress")
+          return {
+            status: "success",
+            result: (escrows[address] ?? []).map((escrow) => escrow.id),
+          };
+        if (functionName !== "transactions")
+          throw new Error(`Unexpected multicall of ${functionName}`);
+        abiByContract[address] = abi;
         return {
           status: "success",
-          result:
-            functionName === "getTransactionIDsByAddress"
-              ? (escrows[address] ?? []).map((escrow) => escrow.id)
-              : details(address, args[0] as bigint),
+          result: details(address, args[0] as bigint),
         };
       })
     ),
 }));
 //Returns the MetaEvidence logs in the order of the ids asked for, as the hook expects.
 vi.mock("viem/actions", () => ({
+  //The token read: one Multicall3 aggregate3 call per token.
+  call: (_: unknown, { data }: { data: Hex }) =>
+    tokenCall(tokens, tokenReads, data),
   getLogs: (
     _: unknown,
     { address, args }: { address: string; args: { _metaEvidenceID: bigint[] } }
@@ -144,6 +160,11 @@ describe("useTransactions terms", () => {
   beforeEach(() => {
     escrows = {};
     abiByContract = {};
+    tokens = {
+      [USDC]: { symbol: () => "USDC", decimals: () => 6 },
+      [PNK]: { symbol: () => "PNK", decimals: () => 18 },
+    };
+    tokenReads = [];
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -219,13 +240,13 @@ describe("useTransactions terms", () => {
     expect(data[0].metaEvidence.amount).toBeUndefined();
   });
 
-  //On main such an escrow was listed; its amounts can't be shown without the token.
+  //Before the token was read from the contract, such an escrow was hidden.
   it.each([
     ["has no token", undefined],
     ["has decimals 6.5", { ticker: "USDC", decimals: "6.5" }],
     ["has an empty ticker", { ticker: "", decimals: 6 }],
     ["has decimals 256", { ticker: "USDC", decimals: 256 }],
-  ])("hides only the token escrow whose terms file %s", async (_, token) => {
+  ])("lists a token escrow whose terms file %s", async (_, token) => {
     escrows = {
       [TOKEN_NON_TECHNICAL]: [
         { id: 1n, terms: { ...GOOD_TERMS, token } },
@@ -235,25 +256,97 @@ describe("useTransactions terms", () => {
     const { error, data } = await loadTransactions();
 
     expect(error).toBeNull();
-    expect(ids(data)).toEqual([[TOKEN_NON_TECHNICAL, 2n]]);
-    expect(data[0].metaEvidence.token).toEqual(GOOD_TOKEN);
+    expect(ids(data)).toEqual([
+      [TOKEN_NON_TECHNICAL, 2n],
+      [TOKEN_NON_TECHNICAL, 1n],
+    ]);
+    expect(data.map(({ metaEvidence }) => metaEvidence.token)).toEqual([
+      GOOD_TOKEN,
+      GOOD_TOKEN,
+    ]);
   });
 
-  it("reads a token escrow whose decimals are a string", async () => {
+  it("shows the token the contract holds, not the one the file names", async () => {
     escrows = {
       [TOKEN_NON_TECHNICAL]: [
         {
           id: 1n,
-          terms: { ...GOOD_TERMS, token: { ticker: "PNK", decimals: "18" } },
+          terms: { ...GOOD_TERMS, token: { ticker: "USDC", decimals: 6 } },
+          token: PNK,
         },
       ],
     };
     const { data } = await loadTransactions();
 
     expect(data[0].metaEvidence.token).toEqual({ ticker: "PNK", decimals: 18 });
+    expect(tokenReads.sort()).toEqual([`${PNK}.decimals`, `${PNK}.symbol`]);
   });
 
-  //On main the token stayed undefined, or was the file's token.
+  it("reads each token once for all the escrows that hold it", async () => {
+    escrows = {
+      [TOKEN_NON_TECHNICAL]: [
+        { id: 1n, terms: GOOD_TERMS },
+        { id: 2n, terms: GOOD_TERMS, token: PNK },
+        { id: 3n, terms: GOOD_TERMS },
+      ],
+      [TOKEN_GENERAL]: [
+        { id: 4n, terms: GOOD_TERMS },
+        { id: 5n, terms: GOOD_TERMS, token: PNK },
+      ],
+    };
+    const { data } = await loadTransactions();
+
+    expect(data).toHaveLength(5);
+    expect(tokenReads.sort()).toEqual([
+      `${PNK}.decimals`,
+      `${PNK}.symbol`,
+      `${USDC}.decimals`,
+      `${USDC}.symbol`,
+    ]);
+  });
+
+  //Anyone can open an escrow to anyone with a token they made, so one token must not hide the others' escrows.
+  it.each<[string, () => void]>([
+    ["doesn't answer", () => (tokens[PNK].symbol = () => REVERTS)],
+    [
+      "can't be read",
+      () =>
+        (tokens[PNK].decimals = () => {
+          throw new Error("fetch failed");
+        }),
+    ],
+  ])(
+    "keeps the escrow, without the token, when its token %s",
+    async (_, setUp) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      setUp();
+      escrows = {
+        [TOKEN_NON_TECHNICAL]: [
+          { id: 1n, terms: GOOD_TERMS },
+          { id: 2n, terms: GOOD_TERMS, token: PNK },
+        ],
+      };
+      const { error, data } = await loadTransactions();
+
+      expect(error).toBeNull();
+      expect(ids(data)).toEqual([
+        [TOKEN_NON_TECHNICAL, 2n],
+        [TOKEN_NON_TECHNICAL, 1n],
+      ]);
+      expect(data[0].metaEvidence.token).toBeUndefined();
+      expect(data[1].metaEvidence.token).toEqual(GOOD_TOKEN);
+
+      //The card says the amount couldn't load, as for a file without one.
+      render(<TransactionCard transaction={data[0]} />, {
+        wrapper: providers(),
+      });
+      expect(screen.getByText("Logo design")).toBeTruthy();
+      expect(screen.getByText("receiver")).toBeTruthy();
+      expect(screen.getByText("Couldn't load the amount")).toBeTruthy();
+    }
+  );
+
+  //An ETH escrow contract only holds ETH, whatever the terms file says, so no token is read.
   it.each([
     [ETH_NON_TECHNICAL, "has no token", undefined],
     [ETH_NON_TECHNICAL, "names another token", { ticker: "PNK", decimals: 18 }],
@@ -272,6 +365,7 @@ describe("useTransactions terms", () => {
         ticker: "ETH",
         decimals: 18,
       });
+      expect(tokenReads).toEqual([]);
     }
   );
 

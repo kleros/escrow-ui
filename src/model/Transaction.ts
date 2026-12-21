@@ -44,7 +44,8 @@ export interface TransactionMini extends BaseTransaction {
 export interface Transaction extends BaseTransaction {
   arbitrationInfo: ArbitrationInfo;
   disputeInfo?: DisputeInfo;
-  amountInEscrow: string;
+  //Undefined when the token isn't known (metaEvidence.token is undefined), because the amount needs its decimals.
+  amountInEscrow?: string;
   disputeId: bigint;
   blockExplorerLink: string;
   timeline: TimelineEvent[];

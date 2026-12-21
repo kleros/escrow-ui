@@ -93,11 +93,14 @@ interface Props {
 
 export default function TransactionCard({ transaction }: Props) {
   const { metaEvidence, userPartyLabel } = transaction;
-  const amountMissing = metaEvidence.amount === undefined;
+  const ticker = metaEvidence.token?.ticker;
+  //An amount without its token's symbol can't be shown either.
+  const amountMissing =
+    metaEvidence.amount === undefined || ticker === undefined;
   //The tag is capped at half the card width, so it keeps only the party label and the note goes in the body.
   const amountText = amountMissing
     ? userPartyLabel
-    : `${userPartyLabel}: ${metaEvidence.amount} ${metaEvidence.token.ticker}`;
+    : `${userPartyLabel}: ${metaEvidence.amount} ${ticker}`;
 
   return (
     <Link

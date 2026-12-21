@@ -23,8 +23,7 @@ const formatEvidence = (evidence: Evidence | null) =>
     [1700000000n],
     PARTY,
     PARTY,
-    "ETH",
-    18,
+    { ticker: "ETH", decimals: 18 },
     1
   )[0];
 
@@ -72,4 +71,38 @@ describe("formatTimelineEvents evidence", () => {
       expect(event?.evidenceURI).toBe(FILE_URI);
     }
   );
+});
+
+describe("formatTimelineEvents payment", () => {
+  const paymentLog = {
+    eventName: "Payment",
+    transactionHash: "0xcc",
+    blockNumber: 3n,
+    args: { _transactionID: 1n, _amount: 2500000n, _party: PARTY },
+  };
+  const formatPayment = (
+    token: { ticker: string; decimals: number } | undefined
+  ) =>
+    formatTimelineEvents(
+      [paymentLog] as unknown as TimelineEventLogs,
+      [],
+      [],
+      [1700000000n],
+      PARTY,
+      PARTY,
+      token,
+      1
+    )[0];
+
+  it("shows the amount paid in the escrow's token", () => {
+    expect(formatPayment({ ticker: "USDC", decimals: 6 })?.title).toBe(
+      "2.5 USDC paid by 0x1111...1111"
+    );
+  });
+
+  it("says the amount couldn't load when the token isn't known", () => {
+    expect(formatPayment(undefined)?.title).toBe(
+      "Couldn't load the amount paid by 0x1111...1111"
+    );
+  });
 });

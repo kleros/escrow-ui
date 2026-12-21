@@ -5,7 +5,11 @@ import {
 import { wagmiConfig } from "config/reown";
 import { useAccount, useClient } from "wagmi";
 import { multicall } from "wagmi/actions";
-import { useQuery } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { MULTIPLE_ARBITRABLE_TRANSACTION_ABI } from "config/contracts/abi/multipleArbitrableTransaction";
 import { MULTIPLE_ARBITRABLE_TOKEN_TRANSACTION_ABI } from "config/contracts/abi/mutlipleArbitrableTokenTransaction";
 import { getLogs } from "viem/actions";
@@ -13,8 +17,9 @@ import { fetchBlockTimestamps, isEthContract } from "utils/common";
 import { type Client } from "viem";
 import { useMemo } from "react";
 import { ipfsFetch } from "utils/ipfs";
-import type { Terms } from "model/Terms";
+import type { Terms, TermsToken } from "model/Terms";
 import { toTerms } from "utils/terms";
+import { ETH_TERMS_TOKEN, fetchToken } from "utils/token";
 import { TransactionStatus, type TransactionMini } from "model/Transaction";
 import { mapTransactionStatus } from "utils/transaction";
 import { QUERY_KEYS } from "config/queryKeys";
@@ -91,6 +96,28 @@ async function fetchContractMetaEvidenceLogs(
   });
 }
 
+//The token each escrow holds, read from the token address the token contracts store after the amount.
+//Escrows of the same token share one read. A token that can't be read, for any reason, only loses its own escrows'
+//amounts. The list still waits for every token's read, so a slow token delays the whole list.
+async function fetchContractTxTokens(
+  queryClient: QueryClient,
+  client: Client,
+  txDetails: Awaited<ReturnType<typeof fetchContractTxDetails>>
+): Promise<(TermsToken | undefined)[]> {
+  return await Promise.all(
+    txDetails.map((tx) =>
+      tx.status === "success"
+        ? fetchToken(queryClient, client, tx.result[3] as `0x${string}`).catch(
+            (error) => {
+              console.error(`Failed to read token ${tx.result[3]}: ${error}`);
+              return undefined;
+            }
+          )
+        : undefined
+    )
+  );
+}
+
 //Fetch from IPFS the JSON content for each log in the array, or null where it fails to load
 async function fetchLogsContentFromIPFS(logs: MetaEvidenceLogs) {
   return await Promise.all(
@@ -150,6 +177,7 @@ function mapToTransactionMini(
 export function useTransactions() {
   const { address, chain } = useAccount();
   const client = useClient();
+  const queryClient = useQueryClient();
 
   const contractAddresses = useMemo(() => {
     if (!chain) return [];
@@ -193,12 +221,13 @@ export function useTransactions() {
             txIDs
           );
 
-          //Batch fetch meta evidence logs for the txIDs
-          const metaEvidenceLogs = await fetchContractMetaEvidenceLogs(
-            contractAddress,
-            client,
-            txIDs
-          );
+          //Batch fetch meta evidence logs for the txIDs, and the tokens the escrows hold
+          const [metaEvidenceLogs, tokens] = await Promise.all([
+            fetchContractMetaEvidenceLogs(contractAddress, client, txIDs),
+            isEth
+              ? txIDs.map(() => ETH_TERMS_TOKEN)
+              : fetchContractTxTokens(queryClient, client, txDetails),
+          ]);
 
           //Batch fetch from IPFS the JSON content for each log
           const metaEvidenceContent =
@@ -219,13 +248,13 @@ export function useTransactions() {
               //Some txs may have wrong metaevidence. As an example, two possible scenarios:
               //1. The old frontend uploads the metaevidence before the user is asked to submit the transaction. The user can, in the last step (after the metaevidence is uploaded), switch to a different wallet and submit the transaction.
               //2. A user interacts with the contract directly and uploads badly formed metaevidence.
-              //So the sender and receiver come from the contract, and each field of the file is checked before it is shown.
-              //We can rely on the order of Promise.all to match the meta evidence content to the tx
+              //So the sender, receiver and token come from the contract, and each field of the file is checked before it is shown.
+              //We can rely on the order of Promise.all to match the meta evidence content and token to the tx
               const metaEvidence = toTerms(
                 metaEvidenceContent[index],
                 tx.result[0] as string,
                 tx.result[1] as string,
-                isEth
+                tokens[index]
               );
 
               //Without usable terms there is not enough to display, so skip this escrow; the others still show
