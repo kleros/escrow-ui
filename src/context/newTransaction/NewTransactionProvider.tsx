@@ -3,12 +3,15 @@ import { NewTransactionContext } from "./NewTransactionContext";
 import type { EscrowType } from "model/EscrowTemplate";
 import type { EscrowToken } from "model/EscrowToken";
 import { useAccount } from "wagmi";
-import { now, getLocalTimeZone } from "@internationalized/date";
+import {
+  now,
+  getLocalTimeZone,
+  type ZonedDateTime,
+} from "@internationalized/date";
 import { ETH_TOKEN } from "config/tokens";
 
 //Add 5 minutes to current time to avoid the DatePicker showing an error if the user does not select a deadline, as escrow deadlines cannot be in the past
-const getDefaultDeadline = () =>
-  now(getLocalTimeZone()).add({ minutes: 5 }).toString();
+const getDefaultDeadline = () => now(getLocalTimeZone()).add({ minutes: 5 });
 
 export const NewTransactionProvider: React.FC<{
   children: React.ReactNode;
@@ -24,7 +27,9 @@ export const NewTransactionProvider: React.FC<{
   const [amount, setAmount] = useState<string>("0");
   const [token, setToken] = useState<EscrowToken>(ETH_TOKEN);
   const [userAddedTokens, setUserAddedTokens] = useState<EscrowToken[]>([]);
-  const [deadline, setDeadline] = useState<string>(getDefaultDeadline());
+  const [deadline, setDeadline] = useState<ZonedDateTime | null>(
+    getDefaultDeadline()
+  );
   const { chain, address } = useAccount();
 
   const resetContext = () => {

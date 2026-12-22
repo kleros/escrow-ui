@@ -5,7 +5,6 @@ import { useCreateTransaction } from "hooks/useCreateTransaction";
 import { AlertMessage, Button, Card } from "@kleros/ui-components-library";
 import { ButtonContainer } from "../../Common/Form/StyledForm";
 import { formatDeadlineDate } from "utils/transaction";
-import { parseZonedDateTime } from "@internationalized/date";
 import Agreement from "components/Transactions/TransactionDetails/Agreement/Agreement";
 import TitleAndType from "components/Transactions/TransactionDetails/TitleAndType/TitleAndType";
 import { DefaultDivider } from "components/Common/Dividers/DefaultDivider";
@@ -119,17 +118,19 @@ export default function Preview({ back }: Props) {
 
         <StyledDisplaySmall
           label="Delivery deadline (UTC)"
-          text={formatDeadlineDate(parseZonedDateTime(deadline).toDate())}
+          text={deadline ? formatDeadlineDate(deadline.toDate()) : ""}
           Icon={() => <></>}
         />
 
         <StyledDisplaySmall
           label="Estimated escrow expiry (UTC)"
-          text={formatDeadlineDate(
-            parseZonedDateTime(deadline)
-              .add({ seconds: BUFFER_PERIOD_IN_SECONDS })
-              .toDate()
-          )}
+          text={
+            deadline
+              ? formatDeadlineDate(
+                  deadline.add({ seconds: BUFFER_PERIOD_IN_SECONDS }).toDate()
+                )
+              : ""
+          }
           Icon={() => <></>}
         />
       </SummaryContainer>

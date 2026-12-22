@@ -12,8 +12,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@internationalized/date": "^3.8.1",
     "@kleros/kleros-app": "^3.0.1",
-    "@kleros/ui-components-library": "^3.10.0",
+    "@kleros/ui-components-library": "^3.11.0",
     "@reown/appkit": "^1.7.6",
     "@reown/appkit-adapter-wagmi": "^1.7.6",
     "@tanstack/react-query": "^5.76.1",

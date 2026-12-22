@@ -8,7 +8,7 @@ import {
   useWriteMultipleArbitrableTransactionReimburse,
 } from "config/contracts/generated";
 import { QUERY_KEYS } from "config/queryKeys";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { isUserRejectedRequestError } from "utils/common";
 import { parseUnits } from "viem";
 import { waitForTransactionReceipt } from "viem/actions";
@@ -43,6 +43,7 @@ export default function Reimburse({
   const { address } = useAccount();
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [amount, setAmount] = useState<string>(escrowAmount);
+  const amountInput = useRef<HTMLInputElement>(null);
   const [isReimbursing, setIsReimbursing] = useState<boolean>(false);
   const [isError, setIsError] = useState<boolean>(false);
 
@@ -73,6 +74,13 @@ export default function Reimburse({
   const handleReimburse = async (event: React.FormEvent) => {
     event.preventDefault();
     setIsError(false);
+
+    //The field doesn't stop the form from being sent, and only shows its error once it loses focus
+    if (validateAmount(amount) !== true) {
+      amountInput.current?.focus();
+      amountInput.current?.blur();
+      return;
+    }
 
     if (!client) {
       setIsError(true);
@@ -163,7 +171,9 @@ export default function Reimburse({
         <StyledForm onSubmit={handleReimburse}>
           <StyledBigNumberField
             value={amount}
-            onChange={(value) => setAmount(value?.toString() ?? "0")}
+            inputRef={amountInput}
+            //The value is null while the field holds no number, like "." or "-"
+            onValueChange={(value) => setAmount(value?.toString() ?? "")}
             isRequired
             label="Amount to reimburse"
             name="amount"

@@ -26,7 +26,6 @@ import {
 } from "viem/actions";
 import { useAccount, useWriteContract, useClient } from "wagmi";
 import { getBalance } from "wagmi/actions";
-import { parseZonedDateTime } from "@internationalized/date";
 import { BUFFER_PERIOD_IN_SECONDS } from "model/Transaction";
 import { wagmiConfig } from "config/reown";
 import { MULTIPLE_ARBITRABLE_TOKEN_TRANSACTION_ABI } from "config/contracts/abi/mutlipleArbitrableTokenTransaction";
@@ -75,7 +74,7 @@ export function useCreateTransaction() {
     : MULTIPLE_ARBITRABLE_TRANSACTION_ADDRESS[chain!.id]?.[court];
 
   const formattedAmount = parseUnits(amount, token.decimals);
-  const deadlineDate = parseZonedDateTime(deadline).toDate();
+  const deadlineDate = deadline?.toDate() ?? new Date(0); //No deadline counts as one in the past, which createTransaction rejects
   const formattedDeadline = deadlineDate.toISOString();
 
   //The contract expects the timeout to be the difference between when the transaction is created and the actual date we want it to expire, not an actual expiry date.
