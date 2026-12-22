@@ -1,3 +1,4 @@
+import type { ZonedDateTime } from "@internationalized/date";
 import { createContext } from "react";
 import type { EscrowType } from "model/EscrowTemplate";
 import type { EscrowToken } from "model/EscrowToken";
@@ -22,8 +23,8 @@ interface INewTransactionContext {
   setToken: (token: EscrowToken) => void;
   userAddedTokens: EscrowToken[];
   setUserAddedTokens: (tokens: EscrowToken[]) => void;
-  deadline: string;
-  setDeadline: (deadline: string) => void;
+  deadline: ZonedDateTime | null;
+  setDeadline: (deadline: ZonedDateTime | null) => void;
   resetContext: () => void;
 }
 
@@ -46,7 +47,7 @@ export const NewTransactionContext = createContext<INewTransactionContext>({
   setToken: () => {},
   userAddedTokens: [],
   setUserAddedTokens: () => {},
-  deadline: "",
+  deadline: null,
   setDeadline: () => {},
   resetContext: () => {},
 });

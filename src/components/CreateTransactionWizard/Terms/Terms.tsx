@@ -12,11 +12,7 @@ import {
   StyledForm,
 } from "../../Common/Form/StyledForm";
 import styled from "styled-components";
-import {
-  getLocalTimeZone,
-  now,
-  parseZonedDateTime,
-} from "@internationalized/date";
+import { getLocalTimeZone, now, toZoned } from "@internationalized/date";
 import { IconButton } from "components/Common/Buttons/IconButton";
 import InfoCircleOutline from "assets/info-circle-outline.svg?react";
 
@@ -117,8 +113,13 @@ export default function Terms({ next, back }: Props) {
         <StyledDatepicker
           name="deadline"
           minValue={now(getLocalTimeZone())}
-          defaultValue={deadline ? parseZonedDateTime(deadline) : undefined}
-          onChange={(value) => setDeadline(value?.toString() ?? "")}
+          //Without a value, the picker takes the time zone from the placeholder
+          placeholderValue={now(getLocalTimeZone())}
+          defaultValue={deadline}
+          //After the deadline is cleared, a time set in the calendar comes without a time zone
+          onChange={(value) =>
+            setDeadline(value && toZoned(value, getLocalTimeZone()))
+          }
           time
           isRequired
         />

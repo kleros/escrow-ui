@@ -1,5 +1,6 @@
 import { BigNumberField, Button, TextField } from "@kleros/ui-components-library";
 import { useNewTransactionContext } from "context/newTransaction/useNewTransactionContext";
+import { useRef } from "react";
 import styled from "styled-components";
 import { validateAddress } from "utils/common";
 import {
@@ -47,9 +48,18 @@ export default function Details({ next, back }: Props) {
     amount,
     setAmount,
   } = useNewTransactionContext();
+  const amountInput = useRef<HTMLInputElement>(null);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+
+    //The field doesn't stop the form from being sent, and only shows its error once it loses focus
+    if (!(Number(amount) > 0)) {
+      amountInput.current?.focus();
+      amountInput.current?.blur();
+      return;
+    }
+
     next();
   };
 
@@ -86,7 +96,9 @@ export default function Details({ next, back }: Props) {
       <AmountAndTokenContainer>
         <StyledBigNumberField
           value={amount}
-          onChange={(value) => setAmount(value.toString())}
+          inputRef={amountInput}
+          //The value is null while the field holds no number, like "." or "-"
+          onValueChange={(value) => setAmount(value?.toString() ?? "")}
           isRequired
           label="Amount"
           name="amount"
