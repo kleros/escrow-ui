@@ -6,6 +6,7 @@ import { wagmiConfig } from "config/reown";
 import { useAccount, useClient } from "wagmi";
 import { multicall } from "wagmi/actions";
 import {
+  useQueries,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -20,13 +21,18 @@ import { ipfsFetch } from "utils/ipfs";
 import type { Terms, TermsToken } from "model/Terms";
 import { toTerms } from "utils/terms";
 import { ETH_TERMS_TOKEN, fetchToken } from "utils/token";
-import { TransactionStatus, type TransactionMini } from "model/Transaction";
+import {
+  TransactionStatus,
+  type ListedTransaction,
+  type TransactionMini,
+} from "model/Transaction";
 import { mapTransactionStatus } from "utils/transaction";
 import { QUERY_KEYS } from "config/queryKeys";
-import {
-  metaEvidenceEvent,
-  type MetaEvidenceLogs,
-} from "config/contracts/events";
+import { metaEvidenceEvent } from "config/contracts/events";
+
+//An escrow as the contracts describe it. Its terms come from the file at termsUri.
+type Escrow = Omit<TransactionMini, "metaEvidence"> &
+  Pick<Terms, "sender" | "receiver" | "token"> & { termsUri: string };
 
 //Batch fetch all tx IDs for the connected wallet, from all contracts
 async function fetchTxIDsByContract(
@@ -118,55 +124,6 @@ async function fetchContractTxTokens(
   );
 }
 
-//Fetch from IPFS the JSON content for each log in the array, or null where it fails to load
-async function fetchLogsContentFromIPFS(logs: MetaEvidenceLogs) {
-  return await Promise.all(
-    logs.map(async (log): Promise<unknown> => {
-      try {
-        if (!log.args._evidence) return null;
-        return await ipfsFetch(log.args._evidence);
-      } catch (error) {
-        console.error(
-          `Failed to fetch IPFS content for txID ${log.args._metaEvidenceID}: ${error}`
-        );
-        return null;
-      }
-    })
-  );
-}
-
-function mapToTransactionMini(
-  txID: bigint,
-  blockTimestamp: bigint,
-  contractAddress: `0x${string}`,
-  metaEvidence: Terms,
-  userParty: string,
-  status: number,
-  txAmountInEscrow: string,
-  lastInteraction: number
-): TransactionMini {
-  return {
-    id: txID,
-    createdAt: new Date(
-      parseInt(blockTimestamp.toString()) * 1000
-    ).toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    }),
-    arbitrableAddress: contractAddress,
-    metaEvidence: metaEvidence,
-    userPartyLabel: userParty,
-    otherPartyAddress:
-      userParty === "sender" ? metaEvidence.receiver : metaEvidence.sender,
-    formattedStatus: mapTransactionStatus(
-      TransactionStatus[status],
-      txAmountInEscrow
-    ),
-    lastInteraction: Number(lastInteraction),
-  };
-}
-
 /**
  * NOTE: This hook intentionally does not use wagmi generated hooks because:
  * 1. It needs to handle 4 different contracts, with 2 different ABIs.
@@ -192,7 +149,7 @@ export function useTransactions() {
     ];
   }, [chain]);
 
-  return useQuery<TransactionMini[]>({
+  const { data: escrows, isFetching } = useQuery<Escrow[]>({
     queryKey: [QUERY_KEYS.transactionList, address, chain?.id],
     queryFn: async () => {
       if (!chain || !address || !client) return [];
@@ -203,7 +160,7 @@ export function useTransactions() {
         address
       );
 
-      const txsByContract = await Promise.all(
+      const escrowsByContract = await Promise.all(
         //Then, for each contract
         contractAddresses.map(async (contractAddress, contractIndex) => {
           //Get the respective txIDs
@@ -229,65 +186,108 @@ export function useTransactions() {
               : fetchContractTxTokens(queryClient, client, txDetails),
           ]);
 
-          //Batch fetch from IPFS the JSON content for each log
-          const metaEvidenceContent =
-            await fetchLogsContentFromIPFS(metaEvidenceLogs);
-
           //Batch fetch the timestamps for the block numbers
           const blockTimestamps = await fetchBlockTimestamps(
             client,
             metaEvidenceLogs.map((log) => log.blockNumber)
           );
 
-          //Map the results to a TransactionMini object
-          const txs = txDetails
-            .map((tx, index) => {
-              //Shouldn't happen, but if we did not get the details, skip for now
-              if (tx.status !== "success") return null;
+          //Each escrow emits one meta evidence log, when it is created
+          const creationByTxID = new Map(
+            metaEvidenceLogs.map(({ args }, index) => [
+              args._metaEvidenceID,
+              {
+                termsUri: args._evidence ?? "",
+                timestamp: blockTimestamps[index],
+              },
+            ])
+          );
+
+          return txDetails
+            .map((tx, index): Escrow | null => {
+              const creation = creationByTxID.get(txIDs[index]);
+              //Shouldn't happen, but if we did not get the details or the log, skip for now
+              if (tx.status !== "success" || !creation) return null;
 
               //Some txs may have wrong metaevidence. As an example, two possible scenarios:
               //1. The old frontend uploads the metaevidence before the user is asked to submit the transaction. The user can, in the last step (after the metaevidence is uploaded), switch to a different wallet and submit the transaction.
               //2. A user interacts with the contract directly and uploads badly formed metaevidence.
               //So the sender, receiver and token come from the contract, and each field of the file is checked before it is shown.
-              //We can rely on the order of Promise.all to match the meta evidence content and token to the tx
-              const metaEvidence = toTerms(
-                metaEvidenceContent[index],
-                tx.result[0] as string,
-                tx.result[1] as string,
-                tokens[index]
-              );
+              const sender = tx.result[0] as string;
+              const receiver = tx.result[1] as string;
+              //For escrows between same address, metaevidence.aliases will priorize the receiver role, but the actions will be based on the sender role, so the below check is better for clarity
+              //Use lowercase for comparison to account for situations where users copy addresses not checksummed
+              const isSender = sender.toLowerCase() === address.toLowerCase();
 
-              //Without usable terms there is not enough to display, so skip this escrow; the others still show
-              if (!metaEvidence) return null;
-
-              //Note we can rely on the order of batch fetches
-              return mapToTransactionMini(
-                txIDs[index],
-                blockTimestamps[index],
-                contractAddress,
-                metaEvidence,
-                //For escrows between same address, metaevidence.aliases will priorize the receiver role, but the actions will be based on the sender role, so the below check is better for clarity
-                //Use lowercase for comparison to account for situations where users copy addresses not checksummed
-                metaEvidence.sender.toLowerCase() === address.toLowerCase()
-                  ? "sender"
-                  : "receiver",
-                tx.result[tx.result.length - 1] as number, //status
-                tx.result[2].toString(), //amount in escrow
-                tx.result[tx.result.length - 2] as number //last interaction
-              );
+              return {
+                id: txIDs[index],
+                createdAt: new Date(
+                  Number(creation.timestamp) * 1000
+                ).toLocaleDateString("en-US", {
+                  year: "numeric",
+                  month: "short",
+                  day: "numeric",
+                }),
+                arbitrableAddress: contractAddress,
+                termsUri: creation.termsUri,
+                sender,
+                receiver,
+                token: tokens[index],
+                userPartyLabel: isSender ? "sender" : "receiver",
+                otherPartyAddress: isSender ? receiver : sender,
+                formattedStatus: mapTransactionStatus(
+                  TransactionStatus[tx.result[tx.result.length - 1] as number],
+                  tx.result[2].toString() //amount in escrow
+                ),
+                lastInteraction: Number(tx.result[tx.result.length - 2]),
+              };
             })
-            .filter((tx) => tx !== null); //remove nulls as we don't have the needed information to display
-
-          return txs;
+            .filter((escrow) => escrow !== null); //remove nulls as we don't have the needed information to display
         })
       );
 
-      //Return a single array of all transactions
-      return txsByContract
+      //Return a single array of all escrows
+      return escrowsByContract
         .flat()
         .sort((a, b) => b.lastInteraction - a.lastInteraction);
     },
     enabled: !!chain && !!address,
     initialData: [],
   });
+
+  //One query per escrow, so a slow or missing terms file only keeps its own escrow loading.
+  const termsFiles = useQueries({
+    queries: escrows.map(({ termsUri, arbitrableAddress, id }) => ({
+      //Escrows can share a file, but useQueries needs unique keys, so the key also names the escrow.
+      queryKey: [
+        QUERY_KEYS.termsFile,
+        termsUri,
+        arbitrableAddress,
+        id.toString(),
+      ],
+      queryFn: () => ipfsFetch(termsUri),
+      //A content-addressed file doesn't change, so a loaded one never needs a refresh.
+      staleTime: Infinity,
+      //The gateway takes about 55 seconds to report a missing file, and retries would keep the escrow loading for minutes.
+      //React-query still tries a failed file again when the user comes back to the list or the tab.
+      retry: false,
+    })),
+  });
+
+  const transactions = escrows.flatMap((escrow, index): ListedTransaction[] => {
+    const { data, isFetched } = termsFiles[index];
+    //isFetched stays true after the first try, so trying a failed file again doesn't show the escrow as loading.
+    if (!isFetched) return [{ ...escrow, metaEvidence: undefined }];
+
+    const metaEvidence = toTerms(
+      data,
+      escrow.sender,
+      escrow.receiver,
+      escrow.token
+    );
+    //Without usable terms there is not enough to display, so skip this escrow; the others still show
+    return metaEvidence ? [{ ...escrow, metaEvidence }] : [];
+  });
+
+  return { transactions, isFetching };
 }

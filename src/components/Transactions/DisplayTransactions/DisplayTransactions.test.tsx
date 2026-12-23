@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { ThemeProvider } from "styled-components";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "theme/theme";
 import type { Terms } from "model/Terms";
-import type { TransactionMini } from "model/Transaction";
+import type { ListedTransaction, TransactionMini } from "model/Transaction";
 import DisplayTransactions from "./DisplayTransactions";
 
 const OTHER = "0x1111111111111111111111111111111111111111";
@@ -32,13 +32,17 @@ const transaction = (id: bigint, terms: Partial<Terms>): TransactionMini => ({
 });
 
 //Escrow 2's terms file has no usable title.
-const TRANSACTIONS = [
+const LOADED = [
   transaction(1n, { title: "Logo design" }),
   transaction(2n, { title: undefined, receiver: UNTITLED_RECEIVER }),
 ];
+let transactions: ListedTransaction[];
+beforeEach(() => {
+  transactions = LOADED;
+});
 
 vi.mock("hooks/useTransactions", () => ({
-  useTransactions: () => ({ data: TRANSACTIONS, isFetching: false }),
+  useTransactions: () => ({ transactions, isFetching: false }),
 }));
 
 const renderList = () =>
@@ -75,5 +79,19 @@ describe("DisplayTransactions search", () => {
     expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(screen.getByText("Couldn't load the title")).toBeTruthy();
     expect(screen.queryByText("Logo design")).toBeNull();
+  });
+
+  //Its title isn't known yet, so it may still match.
+  it("keeps an escrow that is still loading in the results", () => {
+    transactions = [
+      ...LOADED,
+      { ...transaction(3n, {}), metaEvidence: undefined },
+    ];
+    const { container } = renderList();
+    const grid = container.firstElementChild!.lastElementChild!;
+    expect(grid.children).toHaveLength(3);
+    search("logo");
+    expect(grid.children).toHaveLength(2);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 });
