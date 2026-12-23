@@ -2,7 +2,7 @@ import { useTransactions } from "hooks/useTransactions";
 import TransactionCard from "../TransactionCard/TransactionCard";
 import styled from "styled-components";
 import { BaseSkeleton } from "components/Common/Skeleton/BaseSkeleton";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Button, Searchbar } from "@kleros/ui-components-library";
 import { useNavigate } from "react-router";
 
@@ -41,27 +41,28 @@ const CardContainer = styled.div`
 const SkeletonCard = styled(BaseSkeleton)`
   border-radius: ${({ theme }) => theme.radius.base};
   height: 200px;
+
+  /* As tall as TransactionCard, so the cards around it don't move when it loads */
+  @media (max-width: ${({ theme }) => theme.breakpoints.xs}) {
+    height: 280px;
+  }
 `;
 
 export default function DisplayTransactions() {
-  const { data: transactions, isFetching } = useTransactions();
+  const { transactions, isFetching } = useTransactions();
   const [search, setSearch] = useState<string>("");
   const navigate = useNavigate();
 
   //Allow users to filter transactions by title or address
-  const filteredTransactions = useMemo(() => {
-    if (!search) return transactions;
-
-    const searchLower = search.toLowerCase();
-    return transactions.filter(
-      (transaction) =>
-        (transaction.metaEvidence.title ?? "")
-          .toLowerCase()
-          .includes(searchLower) ||
-        transaction.metaEvidence.sender.toLowerCase().includes(searchLower) ||
-        transaction.metaEvidence.receiver.toLowerCase().includes(searchLower)
-    );
-  }, [transactions, search]);
+  //An escrow that is still loading stays in the results, because its title isn't known yet
+  const searchLower = search.toLowerCase();
+  const filteredTransactions = transactions.filter(
+    ({ metaEvidence }) =>
+      !metaEvidence ||
+      (metaEvidence.title ?? "").toLowerCase().includes(searchLower) ||
+      metaEvidence.sender.toLowerCase().includes(searchLower) ||
+      metaEvidence.receiver.toLowerCase().includes(searchLower)
+  );
 
   return (
     <Container>
@@ -79,12 +80,14 @@ export default function DisplayTransactions() {
       <CardContainer>
         {isFetching
           ? [...Array(9)].map((_, i) => <SkeletonCard key={i} />)
-          : filteredTransactions.map((transaction) => (
-              <TransactionCard
-                key={`${transaction.id}-${transaction.arbitrableAddress}`}
-                transaction={transaction}
-              />
-            ))}
+          : filteredTransactions.map((transaction) => {
+              const key = `${transaction.id}-${transaction.arbitrableAddress}`;
+              return transaction.metaEvidence ? (
+                <TransactionCard key={key} transaction={transaction} />
+              ) : (
+                <SkeletonCard key={key} />
+              );
+            })}
       </CardContainer>
     </Container>
   );

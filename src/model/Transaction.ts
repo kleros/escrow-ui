@@ -40,6 +40,11 @@ export interface TransactionMini extends BaseTransaction {
   otherPartyAddress: string;
 }
 
+//An escrow in the list. It has no metaEvidence while its terms file is still loading.
+export type ListedTransaction =
+  | TransactionMini
+  | (Omit<TransactionMini, "metaEvidence"> & { metaEvidence?: undefined });
+
 //Used for detailed view
 export interface Transaction extends BaseTransaction {
   arbitrationInfo: ArbitrationInfo;
