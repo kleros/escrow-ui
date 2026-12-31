@@ -1614,9 +1614,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@kleros/ui-components-library@npm:^3.11.0":
-  version: 3.11.0
-  resolution: "@kleros/ui-components-library@npm:3.11.0"
+"@kleros/ui-components-library@npm:^3.11.1":
+  version: 3.11.1
+  resolution: "@kleros/ui-components-library@npm:3.11.1"
   dependencies:
     "@cyntler/react-doc-viewer": "npm:^1.17.0"
     "@internationalized/date": "npm:^3.7.0"
@@ -1639,7 +1639,7 @@ __metadata:
     react-dom: ^18.0.0
     react-is: ^18.0.0
     tailwindcss: ^4.0.11
-  checksum: 10c0/cf088fe736b9377bd16a7c3b31a92a6a5df34d20db5a6f23d833ad9567f8253ab05b0595c0d8addcce77151b3ec4c1e064b5899429009faee5fe60da83439c40
+  checksum: 10c0/17f781d67cd978fbc332eefeb770d738f5b8717df36cc1fac4a7a5b0b4848cb65aec3c56f7e1f685c0ff81f51060bf6954c5c0588c70456bf550dc7f0a35bc3b
   languageName: node
   linkType: hard
 
@@ -5710,7 +5710,7 @@ __metadata:
     "@eslint/js": "npm:^9.25.0"
     "@internationalized/date": "npm:^3.8.1"
     "@kleros/kleros-app": "npm:^3.0.1"
-    "@kleros/ui-components-library": "npm:^3.11.0"
+    "@kleros/ui-components-library": "npm:^3.11.1"
     "@reown/appkit": "npm:^1.7.6"
     "@reown/appkit-adapter-wagmi": "npm:^1.7.6"
     "@tanstack/react-query": "npm:^5.76.1"
